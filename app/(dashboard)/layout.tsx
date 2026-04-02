@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { auth, signOut } from "@/lib/auth";
 
 const navItems = [
   { label: "Profile", href: "/profile" },
@@ -7,30 +8,44 @@ const navItems = [
   { label: "Export", href: "/export" },
 ];
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await auth();
+
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
-      <aside
-        style={{
-          width: "220px",
-          borderRight: "1px solid #eee",
-          padding: "24px 16px",
-        }}
-      >
-        <h2 style={{ marginBottom: "24px" }}>ResumeIQ</h2>
-        <nav style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+    <div className="flex min-h-screen">
+      <aside className="w-56 border-r border-gray-200 p-6 flex flex-col">
+        <h2 className="font-bold text-lg mb-1">ResumeIQ</h2>
+        <p className="text-sm text-gray-500 mb-8">{session?.user?.name}</p>
+        <nav className="flex flex-col gap-3 flex-1">
           {navItems.map((item) => (
-            <Link key={item.href} href={item.href}>
+            <Link
+              key={item.href}
+              href={item.href}
+              className="text-gray-700 hover:text-black transition-colors"
+            >
               {item.label}
             </Link>
           ))}
         </nav>
+        <form
+          action={async () => {
+            "use server";
+            await signOut({ redirectTo: "/login" });
+          }}
+        >
+          <button
+            type="submit"
+            className="text-sm text-gray-500 hover:text-black transition-colors"
+          >
+            Sign out
+          </button>
+        </form>
       </aside>
-      <main style={{ flex: 1, padding: "32px" }}>{children}</main>
+      <main className="flex-1 p-8">{children}</main>
     </div>
   );
 }

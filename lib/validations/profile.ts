@@ -1,55 +1,86 @@
 import { z } from "zod";
 
+const trimmed = z.string().trim();
+const optionalTrimmed = z.string().trim().optional().or(z.literal(""));
+const optionalUrl = z
+  .string()
+  .trim()
+  .url("Must be a valid URL")
+  .optional()
+  .or(z.literal(""));
+
+const yearString = z
+  .string()
+  .trim()
+  .regex(/^\d{4}$/, "Must be a 4-digit year");
+
+const monthDate = z
+  .string()
+  .trim()
+  .refine((val) => val === "" || /^\d{4}-\d{2}$/.test(val), {
+    message: "Use the date picker to select a month",
+  });
+
 export const workExperienceSchema = z.object({
   id: z.string().optional(),
-  company: z.string().min(1, "Company name is required"),
-  role: z.string().min(1, "Role is required"),
-  startDate: z.string().min(1, "Start date is required"),
-  endDate: z.string().optional(),
-  current: z.boolean().default(false),
-  bullets: z.array(z.string().min(1)).min(1, "Add at least one bullet point"),
+  company: trimmed.min(1, "Company name is required"),
+  role: trimmed.min(1, "Role is required"),
+  startDate: monthDate,
+  endDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}$/, "Use the date picker to select a month")
+    .optional()
+    .or(z.literal("")),
+  current: z.boolean(),
+  bullets: z
+    .array(z.string().trim())
+    .transform((arr) => arr.filter((s) => s.length > 0)),
 });
 
 export const educationSchema = z.object({
   id: z.string().optional(),
-  institution: z.string().min(1, "Institution is required"),
-  degree: z.string().min(1, "Degree is required"),
-  field: z.string().min(1, "Field of study is required"),
-  graduationYear: z.string().min(4, "Graduation year is required"),
+  institution: trimmed.min(1, "Institution is required"),
+  degree: trimmed.min(1, "Degree is required"),
+  field: trimmed.min(1, "Field of study is required"),
+  graduationYear: yearString,
 });
 
 export const projectSchema = z.object({
   id: z.string().optional(),
-  name: z.string().min(1, "Project name is required"),
-  description: z.string().min(1, "Description is required"),
-  techStack: z.array(z.string().min(1)).min(1, "Add at least one technology"),
-  url: z.string().url("Must be a valid URL").optional().or(z.literal("")),
+  name: trimmed.min(1, "Project name is required"),
+  description: trimmed.min(1, "Description is required"),
+  techStack: z
+    .array(z.string().trim())
+    .transform((arr) => arr.filter((s) => s.length > 0)),
+  url: optionalUrl,
 });
 
 export const certificationSchema = z.object({
   id: z.string().optional(),
-  name: z.string().min(1, "Certification name is required"),
-  issuer: z.string().min(1, "Issuer is required"),
-  year: z.string().min(4, "Year is required"),
+  name: trimmed.min(1, "Certification name is required"),
+  issuer: trimmed.min(1, "Issuer is required"),
+  year: yearString,
 });
 
 export const profileSchema = z.object({
-  fullName: z.string().min(1, "Full name is required"),
-  email: z.string().email("Must be a valid email"),
-  phone: z.string().optional(),
-  location: z.string().optional(),
-  linkedin: z.string().url("Must be a valid URL").optional().or(z.literal("")),
-  github: z.string().url("Must be a valid URL").optional().or(z.literal("")),
-  summary: z.string().optional(),
-  skills: z.array(z.string().min(1)).min(1, "Add at least one skill"),
-  workExperience: z
-    .array(workExperienceSchema)
-    .min(1, "Add at least one work experience"),
-  education: z
-    .array(educationSchema)
-    .min(1, "Add at least one education entry"),
-  projects: z.array(projectSchema).optional().default([]),
-  certifications: z.array(certificationSchema).optional().default([]),
+  fullName: trimmed.min(1, "Full name is required"),
+  email: z.string().trim().email("Must be a valid email"),
+  phone: optionalTrimmed,
+  city: optionalTrimmed,
+  province: optionalTrimmed,
+  country: optionalTrimmed,
+  linkedin: optionalUrl,
+  github: optionalUrl,
+  portfolio: optionalUrl,
+  summary: optionalTrimmed,
+  skills: z
+    .array(z.string().trim())
+    .transform((arr) => arr.filter((s) => s.length > 0)),
+  workExperience: z.array(workExperienceSchema),
+  education: z.array(educationSchema),
+  projects: z.array(projectSchema),
+  certifications: z.array(certificationSchema),
 });
 
-export type ProfileFormData = z.infer<typeof profileSchema>;
+export type ProfileFormData = z.input<typeof profileSchema>;

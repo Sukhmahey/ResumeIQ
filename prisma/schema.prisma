@@ -62,9 +62,12 @@ model Profile {
   fullName       String
   email          String
   phone          String?
-  location       String?
+  city           String?
+  province       String?
+  country        String?
   linkedin       String?
   github         String?
+  portfolio      String?
   summary        String?
   skills         String[]
   createdAt      DateTime         @default(now())

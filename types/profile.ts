@@ -1,15 +1,15 @@
 export interface WorkExperience {
-  id: string;
+  id?: string;
   company: string;
   role: string;
   startDate: string;
-  endDate: string;
+  endDate?: string;
   current: boolean;
   bullets: string[];
 }
 
 export interface Education {
-  id: string;
+  id?: string;
   institution: string;
   degree: string;
   field: string;
@@ -17,7 +17,7 @@ export interface Education {
 }
 
 export interface Project {
-  id: string;
+  id?: string;
   name: string;
   description: string;
   techStack: string[];
@@ -25,7 +25,7 @@ export interface Project {
 }
 
 export interface Certification {
-  id: string;
+  id?: string;
   name: string;
   issuer: string;
   year: string;
@@ -34,11 +34,14 @@ export interface Certification {
 export interface UserProfile {
   fullName: string;
   email: string;
-  phone: string;
-  location: string;
+  phone?: string;
+  city?: string;
+  province?: string;
+  country?: string;
   linkedin?: string;
   github?: string;
-  summary: string;
+  portfolio?: string;
+  summary?: string;
   skills: string[];
   workExperience: WorkExperience[];
   education: Education[];

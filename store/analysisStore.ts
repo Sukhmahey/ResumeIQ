@@ -1,27 +1,311 @@
 import { create } from "zustand";
-import { AnalysisResult } from "@/types/analysis";
+import {
+  AnalysisResult,
+  GapAnalysisItem,
+  KeywordClassification,
+  KnockoutCheck,
+  ProposedResume,
+  ScoreBreakdown,
+  ScoreTarget,
+  Suggestion,
+  SuggestionPatch,
+} from "@/types/analysis";
+
+function applyPatch(
+  resume: ProposedResume,
+  patch: SuggestionPatch,
+  typeHint: string | undefined,
+  prevChangedSummary: boolean,
+  prevAddedSkills: string[],
+  prevImprovedBullets: string[],
+) {
+  let nextResume = { ...resume };
+  let changedSummary = prevChangedSummary;
+  const addedSkills = [...prevAddedSkills];
+  const improvedBullets = [...prevImprovedBullets];
+
+  const field = patch.field;
+
+  const isSummary = typeHint === "rewrite_summary" || field === "summary";
+  const isSkill = typeHint === "add_skill" || field === "skills";
+  const isBullet =
+    typeHint === "improve_bullet" ||
+    typeHint === "add_keyword" ||
+    field === "workBullet";
+  const isExperience =
+    typeHint === "add_experience" || field === "workExperience";
+  const isEducation = typeHint === "add_education" || field === "education";
+  const isProject = typeHint === "add_project" || field === "project";
+  const isCertification =
+    typeHint === "add_certification" || field === "certification";
+
+  if (isSummary && patch.value) {
+    nextResume = { ...nextResume, summary: patch.value };
+    changedSummary = true;
+  } else if (isSkill && patch.value) {
+    if (!nextResume.skills.includes(patch.value)) {
+      nextResume = {
+        ...nextResume,
+        skills: [...nextResume.skills, patch.value],
+      };
+      addedSkills.push(patch.value);
+    }
+  } else if (isBullet && patch.bulletPatch) {
+    const { company, originalBullet, improvedBullet } = patch.bulletPatch;
+    nextResume = {
+      ...nextResume,
+      workExperience: nextResume.workExperience.map((w) => {
+        if (w.company !== company) return w;
+        const bulletIdx = w.bullets.indexOf(originalBullet);
+        if (bulletIdx === -1) return w;
+        const bullets = [...w.bullets];
+        bullets[bulletIdx] = improvedBullet;
+        return { ...w, bullets };
+      }),
+    };
+    improvedBullets.push(patch.bulletPatch.improvedBullet);
+  } else if (isExperience && patch.experiencePatch) {
+    const ep = patch.experiencePatch;
+    nextResume = {
+      ...nextResume,
+      workExperience: [
+        ...nextResume.workExperience,
+        {
+          company: ep.company,
+          role: ep.role,
+          startDate: ep.startDate,
+          endDate: ep.endDate,
+          current: ep.current,
+          bullets: ep.bullets,
+        },
+      ],
+    };
+  } else if (isEducation && patch.educationPatch) {
+    const edp = patch.educationPatch;
+    nextResume = {
+      ...nextResume,
+      education: [
+        ...nextResume.education,
+        {
+          institution: edp.institution,
+          degree: edp.degree,
+          field: edp.field,
+          graduationYear: edp.graduationYear,
+        },
+      ],
+    };
+  } else if (isProject && patch.projectPatch) {
+    const pp = patch.projectPatch;
+    nextResume = {
+      ...nextResume,
+      projects: [
+        ...nextResume.projects,
+        {
+          name: pp.name,
+          description: pp.description,
+          techStack: pp.techStack,
+          url: pp.url ?? "",
+        },
+      ],
+    };
+  } else if (isCertification && patch.certificationPatch) {
+    const cp = patch.certificationPatch;
+    nextResume = {
+      ...nextResume,
+      certifications: [
+        ...nextResume.certifications,
+        { name: cp.name, issuer: cp.issuer, year: cp.year },
+      ],
+    };
+  }
+
+  return { resume: nextResume, changedSummary, addedSkills, improvedBullets };
+}
 
 interface AnalysisStore {
   jobDescription: string;
-  result: AnalysisResult | null;
+  originalResult: AnalysisResult | null;
+  proposedResume: ProposedResume | null;
+  scores: ScoreBreakdown | null;
+  suggestions: Suggestion[];
+  matchedKeywords: string[];
+  missingKeywords: string[];
+  missingSkills: string[];
+  atsRedFlags: string[];
+  knockoutCriteria: KnockoutCheck[];
+  keywordClassification: KeywordClassification | null;
+  gapAnalysis: GapAnalysisItem[];
+  scoreTargets: ScoreTarget[];
   isLoading: boolean;
   error: string | null;
+
+  changedSummary: boolean;
+  addedSkills: string[];
+  improvedBullets: string[];
+
   setJobDescription: (jd: string) => void;
   setResult: (result: AnalysisResult) => void;
+  setRescoreResult: (result: AnalysisResult) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
+  updateProposedResume: (updates: Partial<ProposedResume>) => void;
+  applySuggestion: (id: string) => void;
+  applyScoreTargetItem: (target: number, itemIndex: number) => void;
   reset: () => void;
 }
 
-export const useAnalysisStore = create<AnalysisStore>()((set) => ({
+export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
   jobDescription: "",
-  result: null,
+  originalResult: null,
+  proposedResume: null,
+  scores: null,
+  suggestions: [],
+  matchedKeywords: [],
+  missingKeywords: [],
+  missingSkills: [],
+  atsRedFlags: [],
+  knockoutCriteria: [],
+  keywordClassification: null,
+  gapAnalysis: [],
+  scoreTargets: [],
   isLoading: false,
   error: null,
+
+  changedSummary: false,
+  addedSkills: [] as string[],
+  improvedBullets: [] as string[],
+
   setJobDescription: (jd) => set({ jobDescription: jd }),
-  setResult: (result) => set({ result }),
+
+  setResult: (result) =>
+    set({
+      originalResult: result,
+      proposedResume: structuredClone(result.proposedResume),
+      scores: { ...result.scores },
+      suggestions: [...result.suggestions],
+      matchedKeywords: result.matchedKeywords,
+      missingKeywords: result.missingKeywords,
+      missingSkills: result.missingSkills,
+      atsRedFlags: result.atsRedFlags,
+      knockoutCriteria: result.knockoutCriteria ?? [],
+      keywordClassification: result.keywordClassification ?? null,
+      gapAnalysis: result.gapAnalysis ?? [],
+      scoreTargets: result.scoreTargets ?? [],
+      changedSummary: false,
+      addedSkills: [],
+      improvedBullets: [],
+      error: null,
+    }),
+
+  setRescoreResult: (result) =>
+    set({
+      scores: { ...result.scores },
+      suggestions: [...result.suggestions],
+      matchedKeywords: result.matchedKeywords,
+      missingKeywords: result.missingKeywords,
+      missingSkills: result.missingSkills,
+      atsRedFlags: result.atsRedFlags,
+      knockoutCriteria: result.knockoutCriteria ?? [],
+      keywordClassification: result.keywordClassification ?? null,
+      gapAnalysis: result.gapAnalysis ?? [],
+      scoreTargets: result.scoreTargets ?? [],
+      changedSummary: false,
+      addedSkills: [],
+      improvedBullets: [],
+      error: null,
+    }),
+
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
+
+  updateProposedResume: (updates) => {
+    const { proposedResume } = get();
+    if (!proposedResume) return;
+    set({ proposedResume: { ...proposedResume, ...updates } });
+  },
+
+  applySuggestion: (id) => {
+    const { proposedResume, scores, suggestions, addedSkills, improvedBullets } =
+      get();
+    if (!proposedResume || !scores) return;
+
+    const idx = suggestions.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+    const suggestion = suggestions[idx];
+
+    const result = applyPatch(
+      proposedResume,
+      suggestion.patch,
+      suggestion.type,
+      get().changedSummary,
+      addedSkills,
+      improvedBullets,
+    );
+
+    set({
+      proposedResume: result.resume,
+      suggestions: suggestions.filter((s) => s.id !== id),
+      changedSummary: result.changedSummary,
+      addedSkills: result.addedSkills,
+      improvedBullets: result.improvedBullets,
+    });
+  },
+
+  applyScoreTargetItem: (target, itemIndex) => {
+    const { proposedResume, scores, scoreTargets, addedSkills, improvedBullets } =
+      get();
+    if (!proposedResume || !scores) return;
+
+    const targetObj = scoreTargets.find((t) => t.target === target);
+    if (!targetObj) return;
+    const item = targetObj.items[itemIndex];
+    if (!item?.patch) return;
+
+    const result = applyPatch(
+      proposedResume,
+      item.patch,
+      undefined,
+      get().changedSummary,
+      addedSkills,
+      improvedBullets,
+    );
+
+    const nextTargets = scoreTargets.map((t) => {
+      if (t.target !== target) return t;
+      return {
+        ...t,
+        items: t.items.filter((_, i) => i !== itemIndex),
+      };
+    });
+
+    set({
+      proposedResume: result.resume,
+      scoreTargets: nextTargets,
+      changedSummary: result.changedSummary,
+      addedSkills: result.addedSkills,
+      improvedBullets: result.improvedBullets,
+    });
+  },
+
   reset: () =>
-    set({ jobDescription: "", result: null, isLoading: false, error: null }),
+    set({
+      jobDescription: "",
+      originalResult: null,
+      proposedResume: null,
+      scores: null,
+      suggestions: [],
+      matchedKeywords: [],
+      missingKeywords: [],
+      missingSkills: [],
+      atsRedFlags: [],
+      knockoutCriteria: [],
+      keywordClassification: null,
+      gapAnalysis: [],
+      scoreTargets: [],
+      isLoading: false,
+      error: null,
+      changedSummary: false,
+      addedSkills: [],
+      improvedBullets: [],
+    }),
 }));

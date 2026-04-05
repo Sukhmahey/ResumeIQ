@@ -244,7 +244,7 @@ export default function ResumeEditor({
           <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
           Personal Info
         </h3>
-        <div className="grid grid-cols-2 gap-3 mb-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
           <div>
             <label className={labelClass}>Full Name</label>
             <input
@@ -309,7 +309,7 @@ export default function ResumeEditor({
               placeholder="Clear to remove from resume"
             />
           </div>
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <label className={labelClass}>Portfolio</label>
             <input
               type="text"
@@ -364,7 +364,7 @@ export default function ResumeEditor({
               key={wi}
               className="border border-slate-100 rounded-lg p-4 bg-slate-50/50"
             >
-              <div className="grid grid-cols-2 gap-3 mb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className={labelClass}>Role</label>
                   <input
@@ -390,7 +390,7 @@ export default function ResumeEditor({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3 mb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className={labelClass}>City</label>
                   <input
@@ -416,7 +416,7 @@ export default function ResumeEditor({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-3 mb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
                 <div>
                   <label className={labelClass}>Start Date</label>
                   <input
@@ -593,7 +593,7 @@ export default function ResumeEditor({
               key={ei}
               className="border border-slate-100 rounded-lg p-4 bg-slate-50/50"
             >
-              <div className="grid grid-cols-2 gap-3 mb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className={labelClass}>Degree</label>
                   <input
@@ -619,7 +619,7 @@ export default function ResumeEditor({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelClass}>Institution</label>
                   <input
@@ -692,7 +692,7 @@ export default function ResumeEditor({
                     placeholder="Canada"
                   />
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className={labelClass}>GPA (optional)</label>
                   <input
                     type="text"
@@ -753,7 +753,7 @@ export default function ResumeEditor({
               key={pi}
               className="border border-slate-100 rounded-lg p-4 bg-slate-50/50"
             >
-              <div className="grid grid-cols-2 gap-3 mb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className={labelClass}>Project Name</label>
                   <input
@@ -887,7 +887,7 @@ export default function ResumeEditor({
               key={ci}
               className="border border-slate-100 rounded-lg p-4 bg-slate-50/50"
             >
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className={labelClass}>Name</label>
                   <input

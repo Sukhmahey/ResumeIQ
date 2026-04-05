@@ -14,7 +14,7 @@ export default function PersonalInfoStep({
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-medium">Personal Info</h2>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium mb-1">Full Name *</label>
           <input
@@ -103,7 +103,7 @@ export default function PersonalInfoStep({
             </p>
           )}
         </div>
-        <div className="col-span-2">
+        <div className="sm:col-span-2">
           <label className="block text-sm font-medium mb-1">Portfolio / Website</label>
           <input
             type="url"

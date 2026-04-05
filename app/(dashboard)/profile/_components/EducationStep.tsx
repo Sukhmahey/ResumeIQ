@@ -57,7 +57,7 @@ export default function EducationStep({
               Remove
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium mb-1">
                 Institution *
@@ -144,7 +144,7 @@ export default function EducationStep({
                 placeholder="Canada"
               />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium mb-1">
                 GPA (optional)
               </label>

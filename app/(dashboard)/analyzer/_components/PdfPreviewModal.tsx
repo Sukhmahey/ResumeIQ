@@ -53,9 +53,9 @@ export default function PdfPreviewModal({
         className="absolute inset-0 bg-black/40 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-[90vw] max-w-4xl h-[90vh] flex flex-col overflow-hidden">
+      <div className="relative bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:w-[90vw] max-w-4xl h-full sm:h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 bg-slate-50/80">
           <div className="flex items-center gap-1 bg-slate-200/60 rounded-lg p-0.5">
             <button
               onClick={() => setActiveTab("preview")}
@@ -110,7 +110,7 @@ export default function PdfPreviewModal({
         {/* Content */}
         <div className="flex-1 min-h-0 overflow-auto bg-slate-100">
           {activeTab === "preview" ? (
-            <div className="max-w-[700px] mx-auto my-8 bg-white shadow-lg rounded-sm border border-slate-200 px-12 py-10 text-slate-800">
+            <div className="max-w-[700px] mx-auto my-4 sm:my-8 bg-white shadow-lg rounded-sm border border-slate-200 px-4 py-6 sm:px-12 sm:py-10 text-slate-800">
               {/* Name */}
               <h1 className="text-2xl font-bold text-center text-slate-900 mb-1">
                 {profile.fullName}

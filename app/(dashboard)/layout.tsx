@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { auth, signOut } from "@/lib/auth";
+import MobileNav from "./_components/MobileNav";
 
 const navItems = [
   { label: "Profile", href: "/profile", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
@@ -13,15 +14,29 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const session = await auth();
+  const isGuest = session?.user?.id === "guest-user-resumeiq";
+
+  const handleSignOut = async () => {
+    "use server";
+    await signOut({ redirectTo: "/login" });
+  };
 
   return (
-    <div className="flex h-dvh min-h-0 bg-slate-50 overflow-hidden">
-      <aside className="w-60 shrink-0 h-full flex flex-col overflow-hidden bg-white border-r border-slate-200 p-6">
+    <div className="flex flex-col lg:flex-row h-dvh min-h-0 bg-slate-50 overflow-hidden">
+      {/* Mobile top bar + drawer */}
+      <MobileNav
+        userName={session?.user?.name}
+        isGuest={isGuest}
+        signOutAction={handleSignOut}
+      />
+
+      {/* Desktop sidebar */}
+      <aside className="hidden lg:flex w-60 shrink-0 h-full flex-col overflow-hidden bg-white border-r border-slate-200 p-6">
         <div className="mb-8 shrink-0">
           <h2 className="font-bold text-lg text-indigo-600">ResumeIQ</h2>
           <div className="flex items-center gap-1.5 mt-0.5">
             <p className="text-xs text-slate-400">{session?.user?.name}</p>
-            {session?.user?.id === "guest-user-resumeiq" && (
+            {isGuest && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-500 font-medium">
                 Guest
               </span>
@@ -54,10 +69,7 @@ export default async function DashboardLayout({
         </nav>
         <form
           className="mt-auto shrink-0 pt-4"
-          action={async () => {
-            "use server";
-            await signOut({ redirectTo: "/login" });
-          }}
+          action={handleSignOut}
         >
           <button
             type="submit"
@@ -80,7 +92,11 @@ export default async function DashboardLayout({
           </button>
         </form>
       </aside>
-      <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-8">{children}</main>
+
+      {/* Main content */}
+      <main className="flex-1 min-h-0 min-w-0 overflow-y-auto px-4 py-5 md:px-6 md:py-6 lg:p-8">
+        {children}
+      </main>
     </div>
   );
 }

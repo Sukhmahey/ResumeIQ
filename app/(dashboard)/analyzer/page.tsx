@@ -278,9 +278,9 @@ export default function AnalyzerPage() {
       )}
 
       {hasResult && (
-        <div className="flex gap-6">
+        <div className="flex flex-col lg:flex-row gap-6">
           {/* LEFT PANEL */}
-          <div className="w-[420px] shrink-0 space-y-5">
+          <div className="w-full lg:w-[420px] shrink-0 space-y-5">
             {/* Knockout Criteria */}
             {knockoutCriteria.length > 0 && (
               <KnockoutPanel criteria={knockoutCriteria} />
@@ -384,15 +384,15 @@ export default function AnalyzerPage() {
           {/* RIGHT PANEL */}
           <div className="flex-1 min-w-0 space-y-4">
             {/* Action Bar */}
-            <div className="flex items-center justify-between sticky top-0 bg-slate-50/95 backdrop-blur-sm z-10 py-3 -mt-3 border-b border-slate-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between sticky top-0 bg-slate-50/95 backdrop-blur-sm z-10 py-3 -mt-3 border-b border-slate-200 gap-2">
               <h3 className="font-semibold text-sm text-slate-900">
                 Proposed Resume
               </h3>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={handleReanalyze}
                   disabled={isLoading}
-                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-50 flex items-center gap-2 shadow-sm"
+                  className="px-3 sm:px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-50 flex items-center gap-2 shadow-sm"
                 >
                   {isLoading && (
                     <span className="w-3.5 h-3.5 border-2 border-slate-300 border-t-indigo-600 rounded-full animate-spin" />
@@ -401,7 +401,7 @@ export default function AnalyzerPage() {
                 </button>
                 <button
                   onClick={() => setShowPreview(true)}
-                  className="px-4 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-sm font-medium text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-colors flex items-center gap-1.5 shadow-sm"
+                  className="px-3 sm:px-4 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-xs sm:text-sm font-medium text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-colors flex items-center gap-1.5 shadow-sm"
                 >
                   <svg
                     className="w-4 h-4"
@@ -426,7 +426,7 @@ export default function AnalyzerPage() {
                 </button>
                 <button
                   onClick={handleDownload}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors flex items-center gap-1.5 shadow-sm"
+                  className="px-3 sm:px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs sm:text-sm font-medium hover:bg-indigo-700 transition-colors flex items-center gap-1.5 shadow-sm"
                 >
                   <svg
                     className="w-4 h-4"

@@ -14,6 +14,11 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isLoggedIn = hasSessionToken(req);
 
+  if (pathname === "/") {
+    const dest = isLoggedIn ? "/analyzer" : "/login";
+    return NextResponse.redirect(new URL(dest, req.url));
+  }
+
   const isOnDashboard = DASHBOARD_PREFIXES.some((p) => pathname.startsWith(p));
   const isOnAuthPage = AUTH_PREFIXES.some((p) => pathname.startsWith(p));
 

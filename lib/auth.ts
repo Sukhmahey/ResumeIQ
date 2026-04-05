@@ -32,7 +32,9 @@ async function ensureGuestUser() {
         city: "Vancouver",
         province: "BC",
         country: "Canada",
-        linkedin: "linkedin.com/in/alexmorgan",
+        linkedin: "https://linkedin.com/in/alexmorgan",
+        github: "https://github.com/alexmorgan",
+        portfolio: "https://google.com",
         summary:
           "Results-driven professional with 5+ years of experience in operations, logistics, and team leadership. Proven ability to streamline workflows, reduce costs, and exceed performance targets across fast-paced environments.",
         skills: [

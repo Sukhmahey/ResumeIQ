@@ -16,13 +16,13 @@ export default async function DashboardLayout({
   const session = await auth();
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <aside className="w-60 bg-white border-r border-slate-200 p-6 flex flex-col">
-        <div className="mb-8">
+    <div className="flex h-dvh min-h-0 bg-slate-50 overflow-hidden">
+      <aside className="w-60 shrink-0 h-full flex flex-col overflow-hidden bg-white border-r border-slate-200 p-6">
+        <div className="mb-8 shrink-0">
           <h2 className="font-bold text-lg text-indigo-600">ResumeIQ</h2>
           <p className="text-xs text-slate-400 mt-0.5">{session?.user?.name}</p>
         </div>
-        <nav className="flex flex-col gap-1 flex-1">
+        <nav className="flex flex-col gap-1 shrink-0">
           {navItems.map((item) => (
             <Link
               key={item.href}
@@ -47,6 +47,7 @@ export default async function DashboardLayout({
           ))}
         </nav>
         <form
+          className="mt-auto shrink-0 pt-4"
           action={async () => {
             "use server";
             await signOut({ redirectTo: "/login" });
@@ -73,7 +74,7 @@ export default async function DashboardLayout({
           </button>
         </form>
       </aside>
-      <main className="flex-1 p-8 overflow-auto">{children}</main>
+      <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-8">{children}</main>
     </div>
   );
 }

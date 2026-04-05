@@ -32,6 +32,7 @@ const STEP_FIELDS: (keyof ProfileFormData)[][] = [
 ];
 
 export default function ProfilePage() {
+  const [isProfileLoading, setIsProfileLoading] = useState(true);
   const [currentStep, setCurrentStep] = useState(0);
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
@@ -154,6 +155,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const loadProfile = async () => {
+      setIsProfileLoading(true);
       try {
         const res = await fetch("/api/profile");
         if (!res.ok) return;
@@ -180,6 +182,8 @@ export default function ProfilePage() {
         setCompletedSteps(new Set(STEPS.map((_, i) => i)));
       } catch (e) {
         console.error(e);
+      } finally {
+        setIsProfileLoading(false);
       }
     };
 
@@ -194,6 +198,15 @@ export default function ProfilePage() {
     <ProjectsStep key="projects" form={form} />,
     <CertificationsStep key="certs" form={form} />,
   ];
+
+  if (isProfileLoading) {
+    return (
+      <div className="max-w-3xl mx-auto min-h-[50vh] flex flex-col items-center justify-center gap-4">
+        <div className="w-10 h-10 border-2 border-slate-200 border-t-indigo-600 rounded-full animate-spin" />
+        <p className="text-sm font-medium text-slate-600">Loading your profile…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -222,9 +235,7 @@ export default function ProfilePage() {
                       : "bg-gray-50 text-gray-300 cursor-not-allowed"
               }`}
             >
-              {completedSteps.has(index) && index !== currentStep
-                ? `✓ ${step}`
-                : `${index + 1}. ${step}`}
+              {index + 1}. {step}
             </button>
           );
         })}

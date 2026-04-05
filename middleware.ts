@@ -1,29 +1,32 @@
-import NextAuth from "next-auth";
-import { authConfig } from "@/lib/auth.config";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
-const { auth } = NextAuth(authConfig);
+const DASHBOARD_PREFIXES = ["/profile", "/job-search", "/analyzer"];
+const AUTH_PREFIXES = ["/login", "/register"];
 
-export default auth((req) => {
-  const isLoggedIn = !!req.auth;
-  const isOnDashboard =
-    req.nextUrl.pathname.startsWith("/profile") ||
-    req.nextUrl.pathname.startsWith("/job-search") ||
-    req.nextUrl.pathname.startsWith("/analyzer");
-  const isOnAuthPage =
-    req.nextUrl.pathname.startsWith("/login") ||
-    req.nextUrl.pathname.startsWith("/register");
+function hasSessionToken(req: NextRequest): boolean {
+  return (
+    req.cookies.has("authjs.session-token") ||
+    req.cookies.has("__Secure-authjs.session-token")
+  );
+}
+
+export function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const isLoggedIn = hasSessionToken(req);
+
+  const isOnDashboard = DASHBOARD_PREFIXES.some((p) => pathname.startsWith(p));
+  const isOnAuthPage = AUTH_PREFIXES.some((p) => pathname.startsWith(p));
 
   if (isOnDashboard && !isLoggedIn) {
-    return NextResponse.redirect(new URL("/login", req.nextUrl));
+    return NextResponse.redirect(new URL("/login", req.url));
   }
 
   if (isOnAuthPage && isLoggedIn) {
-    return NextResponse.redirect(new URL("/profile", req.nextUrl));
+    return NextResponse.redirect(new URL("/profile", req.url));
   }
 
   return NextResponse.next();
-});
+}
 
 export const config = {
   matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],

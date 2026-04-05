@@ -84,6 +84,8 @@ model WorkExperience {
   profileId String
   company   String
   role      String
+  city      String?
+  country   String?
   startDate String
   endDate   String?
   current   Boolean  @default(false)
@@ -97,7 +99,12 @@ model Education {
   institution    String
   degree         String
   field          String
+  startDate      String?
+  endDate        String?
   graduationYear String
+  gpa            String?
+  city           String?
+  country        String?
   profile        Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 }
 
@@ -105,7 +112,8 @@ model Project {
   id          String   @id @default(cuid())
   profileId   String
   name        String
-  description String
+  description String?
+  bullets     String[]
   techStack   String[]
   url         String?
   profile     Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)

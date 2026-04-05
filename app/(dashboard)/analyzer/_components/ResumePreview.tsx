@@ -64,6 +64,11 @@ export default function ResumePreview({
                 <div className="flex justify-between items-baseline">
                   <span className="font-medium">
                     {w.role} — {w.company}
+                    {(w.city || w.country) && (
+                      <span className="text-gray-400 font-normal text-xs ml-1">
+                        ({[w.city, w.country].filter(Boolean).join(", ")})
+                      </span>
+                    )}
                   </span>
                   <span className="text-gray-400 text-xs shrink-0 ml-2">
                     {formatDateRange(w.startDate, w.endDate, w.current)}
@@ -123,13 +128,25 @@ export default function ResumePreview({
           </h3>
           <div className="space-y-2">
             {resume.education.map((e, i) => (
-              <div key={i} className="flex justify-between items-baseline">
+              <div key={i} className="flex justify-between items-baseline gap-2">
                 <span>
                   <span className="font-medium">{e.degree}</span> in {e.field} —{" "}
                   {e.institution}
+                  {(e.city || e.country) && (
+                    <span className="text-gray-400 font-normal text-xs ml-1">
+                      ({[e.city, e.country].filter(Boolean).join(", ")})
+                    </span>
+                  )}
+                  {e.gpa?.trim() ? (
+                    <span className="text-gray-500 text-xs ml-1">
+                      (GPA: {e.gpa.trim()})
+                    </span>
+                  ) : null}
                 </span>
                 <span className="text-gray-400 text-xs shrink-0 ml-2">
-                  {e.graduationYear}
+                  {e.startDate || e.endDate
+                    ? formatDateRange(e.startDate ?? "", e.endDate, false)
+                    : e.graduationYear}
                 </span>
               </div>
             ))}
@@ -152,7 +169,19 @@ export default function ResumePreview({
                     ({p.techStack.join(", ")})
                   </span>
                 )}
-                <p className="text-gray-600 mt-0.5">{p.description}</p>
+                {p.description && (
+                  <p className="text-gray-600 mt-0.5">{p.description}</p>
+                )}
+                {(p.bullets ?? []).length > 0 && (
+                  <ul className="mt-1 space-y-0.5">
+                    {(p.bullets ?? []).map((b, j) => (
+                      <li key={j} className="pl-4 relative text-gray-600">
+                        <span className="absolute left-0 top-0">&bull;</span>
+                        {b}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             ))}
           </div>

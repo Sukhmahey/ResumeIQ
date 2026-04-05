@@ -1,4 +1,8 @@
-import { JDAnalysisResult, ProposedResume } from "@/types/analysis";
+import {
+  JDAnalysisResult,
+  MultiSectorAssessment,
+  ProposedResume,
+} from "@/types/analysis";
 import { UserProfile } from "@/types/profile";
 
 function formatLocation(profile: UserProfile): string {
@@ -14,7 +18,7 @@ function formatProfileForPrompt(profile: UserProfile): string {
           .map(
             (w) =>
               `  Company: ${w.company}
-  Role: ${w.role}
+  Role: ${w.role}${w.city || w.country ? `\n  Location: ${[w.city, w.country].filter(Boolean).join(", ")}` : ""}
   Dates: ${w.startDate} — ${w.current ? "Present" : w.endDate || "N/A"}
   Bullets:${w.bullets.length > 0 ? w.bullets.map((b) => `\n    - ${b}`).join("") : " None"}`,
           )
@@ -26,7 +30,7 @@ function formatProfileForPrompt(profile: UserProfile): string {
       ? profile.education
           .map(
             (e) =>
-              `  ${e.degree} in ${e.field} — ${e.institution} (${e.graduationYear})`,
+              `  ${e.degree} in ${e.field} — ${e.institution}${e.city || e.country ? ` (${[e.city, e.country].filter(Boolean).join(", ")})` : ""}${e.startDate || e.endDate ? `\n  Dates: ${e.startDate || "N/A"} — ${e.endDate || "N/A"}` : ""} (${e.graduationYear})${e.gpa?.trim() ? `, GPA: ${e.gpa.trim()}` : ""}`,
           )
           .join("\n")
       : "  None";
@@ -36,8 +40,8 @@ function formatProfileForPrompt(profile: UserProfile): string {
       ? profile.projects
           .map(
             (p) =>
-              `  ${p.name}: ${p.description}
-  Tech: ${p.techStack.join(", ")}${p.url ? `\n  URL: ${p.url}` : ""}`,
+              `  ${p.name}${p.description ? `: ${p.description}` : ""}
+  Tech: ${p.techStack.join(", ")}${(p.bullets ?? []).length > 0 ? `\n  Bullets:${p.bullets.map((b) => `\n    - ${b}`).join("")}` : ""}${p.url ? `\n  URL: ${p.url}` : ""}`,
           )
           .join("\n\n")
       : "  None";
@@ -80,7 +84,7 @@ function formatResumeForPrompt(resume: ProposedResume): string {
           .map(
             (w) =>
               `  Company: ${w.company}
-  Role: ${w.role}
+  Role: ${w.role}${w.city || w.country ? `\n  Location: ${[w.city, w.country].filter(Boolean).join(", ")}` : ""}
   Dates: ${w.startDate} — ${w.current ? "Present" : w.endDate || "N/A"}
   Bullets:${w.bullets.length > 0 ? w.bullets.map((b) => `\n    - ${b}`).join("") : " None"}`,
           )
@@ -92,7 +96,7 @@ function formatResumeForPrompt(resume: ProposedResume): string {
       ? resume.education
           .map(
             (e) =>
-              `  ${e.degree} in ${e.field} — ${e.institution} (${e.graduationYear})`,
+              `  ${e.degree} in ${e.field} — ${e.institution}${e.city || e.country ? ` (${[e.city, e.country].filter(Boolean).join(", ")})` : ""}${e.startDate || e.endDate ? `\n  Dates: ${e.startDate || "N/A"} — ${e.endDate || "N/A"}` : ""} (${e.graduationYear})${e.gpa?.trim() ? `, GPA: ${e.gpa.trim()}` : ""}`,
           )
           .join("\n")
       : "  None";
@@ -102,8 +106,8 @@ function formatResumeForPrompt(resume: ProposedResume): string {
       ? resume.projects
           .map(
             (p) =>
-              `  ${p.name}: ${p.description}
-  Tech: ${p.techStack.join(", ")}${p.url ? `\n  URL: ${p.url}` : ""}`,
+              `  ${p.name}${p.description ? `: ${p.description}` : ""}
+  Tech: ${p.techStack.join(", ")}${(p.bullets ?? []).length > 0 ? `\n  Bullets:${p.bullets.map((b) => `\n    - ${b}`).join("")}` : ""}${p.url ? `\n  URL: ${p.url}` : ""}`,
           )
           .join("\n\n")
       : "  None";
@@ -199,12 +203,154 @@ Be thorough. Every keyword you miss here will be missed in the resume. This outp
 }
 
 // ─────────────────────────────────────────────
+// CALL 1.5 — Multi-Sector Profile Relevance & Tailoring Plan
+// ─────────────────────────────────────────────
+export function buildMultiSectorAssessmentPrompt(
+  profile: UserProfile,
+  jdAnalysis: JDAnalysisResult,
+  jobDescription: string,
+): string {
+  const profileText = formatProfileForPrompt(profile);
+
+  return `You are a strategic resume consultant. Your ONLY job is to assess each work experience in the candidate's profile against the TARGET JOB and produce a tailoring plan. Do NOT write the full resume yet.
+
+═══════════════════════════════════════
+TARGET JOB (from JD analysis)
+═══════════════════════════════════════
+Job title: ${jdAnalysis.jobTitle}
+Industry / sector: ${jdAnalysis.industry}
+Seniority: ${jdAnalysis.seniorityLevel}
+Critical keywords: ${jdAnalysis.criticalCoverageSet.join(", ")}
+Required: ${jdAnalysis.keywords.required.join(", ")}
+Preferred: ${jdAnalysis.keywords.preferred.join(", ")}
+
+═══════════════════════════════════════
+JOB DESCRIPTION
+═══════════════════════════════════════
+${jobDescription}
+
+═══════════════════════════════════════
+CANDIDATE PROFILE
+═══════════════════════════════════════
+${profileText}
+
+═══════════════════════════════════════
+RULES — Multi-Sector Intelligence
+═══════════════════════════════════════
+
+1. SECTOR PROXIMITY (per experience)
+   - direct: same industry and same function → always valuable
+   - adjacent: different industry, same function type (e.g. logistics ↔ warehouse)
+   - transferable: overlapping skills but different industry (e.g. retail supervision → team lead)
+   - unrelated: different industry AND function → usually exclude or one_line
+
+2. KEYWORD OVERLAP (0–10 per experience)
+   How many JD required/preferred keywords can be HONESTLY embedded in this role's bullets?
+
+3. RECENCY
+   Recent roles matter more. Very old short roles (e.g. 3 months, 8 years ago) should be excluded unless they prove a critical skill.
+
+4. MAXIMUM 3 "full" EXPERIENCES on the final resume
+   Pick the THREE best experiences for THIS JD by: proximity × keyword potential × recency.
+   Others: use "exclude" OR "one_line" (title + company + dates, ZERO bullets — employment gap filler only).
+
+5. TITLE REFRAMING (honest only)
+   - tier1_synonym: same role, employer dialect (e.g. Warehouse Associate → Warehouse Operative)
+   - tier2_functional: title reflects duties actually done (supported by bullets)
+   - parenthetical: keep original title + add (JD keywords) e.g. "Warehouse Associate (Logistics & Production)"
+   - none: keep original title
+   NEVER tier3: no promotion to a different function or seniority the duties do not support.
+
+6. BULLETS
+   For each "full" experience, list which ORIGINAL bullet texts to KEEP (will be translated to JD language) and which to SUPPRESS (sector-specific, no transfer).
+   Bullets in bulletsToKeep must be EXACT text from the profile.
+
+7. CAREER CHANGE
+   If no direct sector match, set careerChangeOrTransition true and summaryFramingNote on how the summary should frame transferable strengths.
+
+═══════════════════════════════════════
+OUTPUT (strict JSON)
+═══════════════════════════════════════
+Return ONLY valid JSON. Include ONE experiencePlan for EVERY work experience in the profile (match company + originalRole exactly).
+
+{
+  "targetSector": "<sector of target role>",
+  "jdJobTitleVariants": ["<variants from JD>"],
+  "careerChangeOrTransition": false,
+  "careerChangeNote": "<or null>",
+  "summaryFramingNote": "<guidance for summary writer>",
+  "experiencePlans": [
+    {
+      "company": "<exact from profile>",
+      "originalRole": "<exact from profile>",
+      "startDate": "<from profile>",
+      "endDate": "<from profile>",
+      "current": false,
+      "proximity": "direct|adjacent|transferable|unrelated",
+      "keywordOverlapScore": 7,
+      "includeMode": "full|one_line|exclude",
+      "recommendedTitle": "<for resume line>",
+      "titleReframeTier": "none|tier1_synonym|tier2_functional|parenthetical",
+      "titleReframeReason": "<short>",
+      "parentheticalJDKeywords": "<if parenthetical>",
+      "bulletsToKeep": ["<exact bullet from profile>", "..."],
+      "bulletsToSuppress": [{ "text": "<exact bullet>", "reason": "<why>" }]
+    }
+  ]
+}
+
+Ensure at most 3 plans have includeMode "full". At least one "full" if any experience exists.`;
+}
+
+/** Fallback if multi-sector AI call fails — newest 3 roles full detail, rest excluded */
+export function buildDefaultMultiSectorAssessment(
+  profile: UserProfile,
+  jdAnalysis: JDAnalysisResult,
+): MultiSectorAssessment {
+  const sorted = [...profile.workExperience].sort((a, b) =>
+    (b.startDate || "").localeCompare(a.startDate || ""),
+  );
+  const top3Keys = new Set(
+    sorted.slice(0, 3).map((w) => `${w.company}|${w.role}|${w.startDate}`),
+  );
+
+  const experiencePlans = profile.workExperience.map((w) => {
+    const key = `${w.company}|${w.role}|${w.startDate}`;
+    const full = top3Keys.has(key);
+    return {
+      company: w.company,
+      originalRole: w.role,
+      startDate: w.startDate,
+      endDate: w.endDate ?? "",
+      current: w.current,
+      proximity: "direct" as const,
+      keywordOverlapScore: 5,
+      includeMode: full ? ("full" as const) : ("exclude" as const),
+      recommendedTitle: w.role,
+      titleReframeTier: "none" as const,
+      titleReframeReason: full ? undefined : "Fallback: not in top 3 by recency",
+      bulletsToKeep: full ? [...w.bullets] : [],
+      bulletsToSuppress: [],
+    };
+  });
+
+  return {
+    targetSector: jdAnalysis.industry,
+    jdJobTitleVariants: [jdAnalysis.jobTitle],
+    careerChangeOrTransition: false,
+    summaryFramingNote: undefined,
+    experiencePlans,
+  };
+}
+
+// ─────────────────────────────────────────────
 // CALL 2 — Resume Construction
 // ─────────────────────────────────────────────
 export function buildResumeConstructionPrompt(
   profile: UserProfile,
   jdAnalysis: JDAnalysisResult,
   jobDescription: string,
+  multiSector: MultiSectorAssessment,
 ): string {
   const profileText = formatProfileForPrompt(profile);
   const criticalKeywords = jdAnalysis.criticalCoverageSet.join(", ");
@@ -232,7 +378,19 @@ Action Verbs to use: ${actionVerbs}
 Culture Signals: ${jdAnalysis.cultureSignals.join(", ") || "None"}
 
 ═══════════════════════════════════════
-CANDIDATE PROFILE
+MULTI-SECTOR TAILORING PLAN (you MUST follow this exactly)
+═══════════════════════════════════════
+${JSON.stringify(multiSector, null, 2)}
+
+Rules from the plan:
+- Include ONLY experiences with includeMode "full" or "one_line". NEVER include "exclude".
+- Maximum 3 experiences with full bullet sections. Order: most relevant/recency first.
+- For "full": use recommendedTitle (and parenthetical if tier is parenthetical). Rewrite ONLY bullets whose original text is in bulletsToKeep — translate to JD vocabulary and action verbs. Drop suppressed content.
+- For "one_line": output ONE entry with recommendedTitle, company, dates from plan, and bullets: [] (empty array). No bullets.
+- If careerChangeOrTransition, follow summaryFramingNote in the professional summary.
+
+═══════════════════════════════════════
+CANDIDATE PROFILE (source of truth)
 ═══════════════════════════════════════
 ${profileText}
 
@@ -275,14 +433,12 @@ SKILLS SECTION:
   - Do NOT add skills the candidate does not have in their profile
 
 WORK EXPERIENCE:
-  - Include ALL work experiences from the profile (do not exclude any)
-  - Each experience MUST have 3–4 bullet points aligned with JD keywords
-  - Bullet structure: [JD Action Verb] + [Achievement/Responsibility] + [Scale/Context] + [Quantified Outcome]
-  - At least 60% of bullets must contain a number (%, team size, revenue, time reduction)
-  - Embed critical coverage keywords naturally — one keyword per bullet as primary target
-  - Use exact JD action verbs where possible
-  - Keep company names, roles, and dates EXACTLY as in the profile
-  - NEVER fabricate metrics — use conservative estimates based on role context
+  - Follow the MULTI-SECTOR TAILORING PLAN above — do not include excluded roles
+  - "full" entries: 3–4 bullets each (most recent / highest keyword role can have 4–5). Translate duties per plan; use JD action verbs; at least 60% of bullets with a number
+  - "one_line" entries: bullets must be [] exactly
+  - Use recommendedTitle from plan (not necessarily originalRole). Company and dates must match profile.
+  - NEVER fabricate duties the candidate did not do. NEVER add Tier-3 title inflation.
+  - Flag inferred quantities in reframingTransparency.inferredQuantifications
 
 PROJECTS:
   - Include ALL projects from the profile
@@ -309,16 +465,16 @@ Return ONLY valid JSON. No markdown, no explanation.
     "skills": ["<tech skills ordered by JD relevance, both forms where applicable>"],
     "workExperience": [
       {
-        "company": "<exact from profile>",
-        "role": "<exact from profile>",
+        "company": "<from profile>",
+        "role": "<recommendedTitle from tailoring plan>",
         "startDate": "<YYYY-MM>",
         "endDate": "<YYYY-MM or empty if current>",
         "current": false,
-        "bullets": ["<3-4 JD-aligned bullets with keywords and metrics>"]
+        "bullets": ["<3-5 for full mode; [] for one_line>"]
       }
     ],
     "education": [
-      { "institution": "<from profile>", "degree": "<from profile>", "field": "<from profile>", "graduationYear": "<YYYY>" }
+      { "institution": "<from profile>", "degree": "<from profile>", "field": "<from profile>", "graduationYear": "<YYYY>", "gpa": "<from profile or empty>" }
     ],
     "projects": [
       { "name": "<from profile>", "description": "<3-4 key points with JD keywords>", "techStack": ["<JD phrasing>"], "url": "<from profile or empty>" }
@@ -327,14 +483,22 @@ Return ONLY valid JSON. No markdown, no explanation.
       { "name": "<from profile>", "issuer": "<from profile>", "year": "<from profile>" }
     ]
   },
-  "keywordsCovered": ["<list of critical coverage keywords successfully embedded in the resume>"]
+  "keywordsCovered": ["<critical coverage keywords embedded>"],
+  "reframingTransparency": {
+    "titleChanges": [{ "company": "", "originalTitle": "", "newTitle": "", "tier": "", "reason": "" }],
+    "bulletPairs": [{ "company": "", "original": "", "proposed": "" }],
+    "suppressedBullets": [{ "company": "", "bullet": "", "reason": "" }],
+    "inferredQuantifications": [{ "context": "", "note": "verify with candidate" }],
+    "excludedExperiences": [{ "role": "", "company": "", "reason": "" }]
+  }
 }
 
 CRITICAL:
 - The summary MUST be 4 full sentences totaling 40-60 words. COUNT THEM. If under 40, rewrite.
-- NEVER invent companies, degrees, or experience not in the profile.
-- Every work experience must have 3-4 bullets. Not 1. Not 2. At least 3.
-- Every bullet must start with an action verb.`;
+- NEVER invent companies, degrees, or new jobs not in the profile.
+- Every "full" experience must have 3+ bullets. "one_line" experiences must have bullets: [].
+- Every bullet must start with an action verb.
+- reframingTransparency must list every title change, bullet rewrite, suppression, exclusion, and any inferred metric.`;
 }
 
 // ─────────────────────────────────────────────
@@ -471,7 +635,7 @@ Patch shapes by category:
   "skill": { "field": "skills", "value": "..." }
   "experience": { "field": "workExperience", "experiencePatch": { "company": "...", "role": "...", "startDate": "YYYY-MM", "endDate": "YYYY-MM", "current": false, "bullets": ["3-5 bullets"] } }
   "certification": { "field": "certification", "certificationPatch": { "name": "...", "issuer": "...", "year": "..." } }
-  "education": { "field": "education", "educationPatch": { "institution": "...", "degree": "...", "field": "...", "graduationYear": "..." } }
+  "education": { "field": "education", "educationPatch": { "institution": "...", "degree": "...", "field": "...", "graduationYear": "...", "gpa": "..." } }
   "project": { "field": "project", "projectPatch": { "name": "...", "description": "...", "techStack": ["..."], "url": "" } }
   "keyword": { "field": "workBullet", "bulletPatch": { "company": "...", "originalBullet": "exact from resume", "improvedBullet": "..." } }
 

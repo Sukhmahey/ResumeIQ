@@ -12,6 +12,7 @@ import KnockoutPanel from "./_components/KnockoutPanel";
 import GapAnalysisPanel from "./_components/GapAnalysisPanel";
 import PdfPreviewModal from "./_components/PdfPreviewModal";
 import ScoreTargetsPanel from "./_components/ScoreTargetsPanel";
+import TailoringTransparencyPanel from "./_components/TailoringTransparencyPanel";
 import { generateResumePdf } from "@/lib/pdf";
 
 export default function AnalyzerPage() {
@@ -30,6 +31,8 @@ export default function AnalyzerPage() {
     keywordClassification,
     gapAnalysis,
     scoreTargets,
+    multiSectorAssessment,
+    reframingTransparency,
     isLoading,
     error,
     changedSummary,
@@ -225,6 +228,13 @@ export default function AnalyzerPage() {
               <div className="border border-slate-200 rounded-xl p-5 bg-white shadow-sm">
                 <GapAnalysisPanel gaps={gapAnalysis} />
               </div>
+            )}
+
+            {(multiSectorAssessment || reframingTransparency) && (
+              <TailoringTransparencyPanel
+                assessment={multiSectorAssessment ?? undefined}
+                transparency={reframingTransparency ?? undefined}
+              />
             )}
 
             {/* ATS Red Flags */}

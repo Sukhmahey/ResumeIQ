@@ -36,6 +36,8 @@ export interface BulletPatch {
 export interface ExperiencePatch {
   company: string;
   role: string;
+  city?: string;
+  country?: string;
   startDate: string;
   endDate: string;
   current: boolean;
@@ -46,12 +48,18 @@ export interface EducationPatch {
   institution: string;
   degree: string;
   field: string;
+  startDate?: string;
+  endDate?: string;
   graduationYear: string;
+  gpa?: string;
+  city?: string;
+  country?: string;
 }
 
 export interface ProjectPatch {
   name: string;
-  description: string;
+  description?: string;
+  bullets: string[];
   techStack: string[];
   url?: string;
 }
@@ -143,6 +151,79 @@ export interface JDAnalysisResult {
   cultureSignals: string[];
 }
 
+export type SectorProximity =
+  | "direct"
+  | "adjacent"
+  | "transferable"
+  | "unrelated";
+
+export type ExperienceIncludeMode = "full" | "one_line" | "exclude";
+
+export interface ExperienceTailoringPlan {
+  company: string;
+  originalRole: string;
+  startDate: string;
+  endDate: string;
+  current: boolean;
+  proximity: SectorProximity;
+  keywordOverlapScore: number;
+  includeMode: ExperienceIncludeMode;
+  recommendedTitle: string;
+  titleReframeTier: "none" | "tier1_synonym" | "tier2_functional" | "parenthetical";
+  titleReframeReason?: string;
+  parentheticalJDKeywords?: string;
+  bulletsToKeep: string[];
+  bulletsToSuppress: { text: string; reason: string }[];
+}
+
+export interface MultiSectorAssessment {
+  targetSector: string;
+  jdJobTitleVariants: string[];
+  careerChangeOrTransition?: boolean;
+  careerChangeNote?: string;
+  summaryFramingNote?: string;
+  experiencePlans: ExperienceTailoringPlan[];
+}
+
+export interface ReframingTitleChange {
+  company: string;
+  originalTitle: string;
+  newTitle: string;
+  tier: string;
+  reason: string;
+}
+
+export interface ReframingBulletPair {
+  company: string;
+  original: string;
+  proposed: string;
+}
+
+export interface ReframingSuppressedBullet {
+  company: string;
+  bullet: string;
+  reason: string;
+}
+
+export interface ReframingInferredMetric {
+  context: string;
+  note: string;
+}
+
+export interface ExcludedFromResumeEntry {
+  role: string;
+  company: string;
+  reason: string;
+}
+
+export interface ReframingTransparencyReport {
+  titleChanges: ReframingTitleChange[];
+  bulletPairs: ReframingBulletPair[];
+  suppressedBullets: ReframingSuppressedBullet[];
+  inferredQuantifications: ReframingInferredMetric[];
+  excludedExperiences: ExcludedFromResumeEntry[];
+}
+
 export interface AnalysisResult {
   scores: ScoreBreakdown;
   knockoutCriteria: KnockoutCheck[];
@@ -155,4 +236,8 @@ export interface AnalysisResult {
   suggestions: Suggestion[];
   scoreTargets: ScoreTarget[];
   proposedResume: ProposedResume;
+  /** Pre-resume multi-sector tailoring plan (initial analysis only) */
+  multiSectorAssessment?: MultiSectorAssessment;
+  /** What changed vs profile when building the proposed resume */
+  reframingTransparency?: ReframingTransparencyReport;
 }

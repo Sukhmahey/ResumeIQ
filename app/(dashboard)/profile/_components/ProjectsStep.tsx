@@ -62,7 +62,7 @@ export default function ProjectsStep({
   form: UseFormReturn<ProfileFormData>;
 }) {
   const { register, control, watch, setValue } = form;
-  const { fields, append, remove } = useFieldArray({
+  const { fields, append, remove, update } = useFieldArray({
     control,
     name: "projects",
   });
@@ -77,6 +77,7 @@ export default function ProjectsStep({
             append({
               name: "",
               description: "",
+              bullets: [""],
               techStack: [],
               url: "",
             })
@@ -125,14 +126,55 @@ export default function ProjectsStep({
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">
-              Description *
+              Description
             </label>
             <textarea
               {...register(`projects.${index}.description`)}
-              rows={3}
+              rows={2}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none"
-              placeholder="What does this project do?"
+              placeholder="Brief summary of the project (optional)"
             />
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Bullet Points
+            </label>
+            {watch(`projects.${index}.bullets`)?.map((_, bIndex) => (
+              <div key={bIndex} className="flex gap-2 mb-2">
+                <input
+                  {...register(`projects.${index}.bullets.${bIndex}`)}
+                  className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                  placeholder="Describe a feature, achievement, or technical detail..."
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bullets = [...watch(`projects.${index}.bullets`)];
+                    bullets.splice(bIndex, 1);
+                    update(index, {
+                      ...watch(`projects.${index}`),
+                      bullets,
+                    });
+                  }}
+                  className="text-red-400 text-sm px-2"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                const bullets = watch(`projects.${index}.bullets`) || [];
+                update(index, {
+                  ...watch(`projects.${index}`),
+                  bullets: [...bullets, ""],
+                });
+              }}
+              className="text-sm text-gray-500 hover:text-gray-900 transition-colors"
+            >
+              + Add bullet
+            </button>
           </div>
           <TechStackInput
             value={watch(`projects.${index}.techStack`) || []}

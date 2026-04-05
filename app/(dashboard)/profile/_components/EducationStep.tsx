@@ -28,7 +28,12 @@ export default function EducationStep({
               institution: "",
               degree: "",
               field: "",
+              startDate: "",
+              endDate: "",
               graduationYear: "",
+              gpa: "",
+              city: "",
+              country: "",
             })
           }
           className="text-sm bg-gray-900 text-white px-4 py-2 rounded-lg hover:bg-gray-700 transition-colors"
@@ -85,6 +90,26 @@ export default function EducationStep({
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">
+                Start Date
+              </label>
+              <input
+                type="month"
+                {...register(`education.${index}.startDate`)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                End Date
+              </label>
+              <input
+                type="month"
+                {...register(`education.${index}.endDate`)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">
                 Graduation Year *
               </label>
               <select
@@ -98,6 +123,36 @@ export default function EducationStep({
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                City
+              </label>
+              <input
+                {...register(`education.${index}.city`)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                placeholder="Vancouver"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                Country
+              </label>
+              <input
+                {...register(`education.${index}.country`)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                placeholder="Canada"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-sm font-medium mb-1">
+                GPA (optional)
+              </label>
+              <input
+                {...register(`education.${index}.gpa`)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm max-w-xs"
+                placeholder="e.g. 3.8, 3.8/4.0"
+              />
             </div>
           </div>
         </div>

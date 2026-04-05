@@ -2,6 +2,8 @@ export interface WorkExperience {
   id?: string;
   company: string;
   role: string;
+  city?: string;
+  country?: string;
   startDate: string;
   endDate?: string;
   current: boolean;
@@ -13,13 +15,20 @@ export interface Education {
   institution: string;
   degree: string;
   field: string;
+  startDate?: string;
+  endDate?: string;
   graduationYear: string;
+  /** e.g. 3.8, 3.8/4.0, First Class Honours */
+  gpa?: string;
+  city?: string;
+  country?: string;
 }
 
 export interface Project {
   id?: string;
   name: string;
-  description: string;
+  description?: string;
+  bullets: string[];
   techStack: string[];
   url?: string;
 }

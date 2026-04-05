@@ -111,7 +111,17 @@ export default function ResumeEditor({
     onUpdate({
       education: [
         ...resume.education,
-        { institution: "", degree: "", field: "", graduationYear: "" },
+        {
+          institution: "",
+          degree: "",
+          field: "",
+          startDate: "",
+          endDate: "",
+          graduationYear: "",
+          gpa: "",
+          city: "",
+          country: "",
+        },
       ],
     });
   }, [resume.education, onUpdate]);
@@ -137,10 +147,45 @@ export default function ResumeEditor({
     onUpdate({
       projects: [
         ...resume.projects,
-        { name: "", description: "", techStack: [], url: "" },
+        { name: "", description: "", bullets: [""], techStack: [], url: "" },
       ],
     });
   }, [resume.projects, onUpdate]);
+
+  const updateProjectBullet = useCallback(
+    (projIndex: number, bulletIndex: number, value: string) => {
+      const next = resume.projects.map((p, i) => {
+        if (i !== projIndex) return p;
+        const bullets = [...(p.bullets ?? [])];
+        bullets[bulletIndex] = value;
+        return { ...p, bullets };
+      });
+      onUpdate({ projects: next });
+    },
+    [resume.projects, onUpdate],
+  );
+
+  const removeProjectBullet = useCallback(
+    (projIndex: number, bulletIndex: number) => {
+      const next = resume.projects.map((p, i) => {
+        if (i !== projIndex) return p;
+        return { ...p, bullets: (p.bullets ?? []).filter((_, j) => j !== bulletIndex) };
+      });
+      onUpdate({ projects: next });
+    },
+    [resume.projects, onUpdate],
+  );
+
+  const addProjectBullet = useCallback(
+    (projIndex: number) => {
+      const next = resume.projects.map((p, i) => {
+        if (i !== projIndex) return p;
+        return { ...p, bullets: [...(p.bullets ?? []), ""] };
+      });
+      onUpdate({ projects: next });
+    },
+    [resume.projects, onUpdate],
+  );
 
   const updateCertification = useCallback(
     (index: number, updates: Partial<ProposedResume["certifications"][0]>) => {
@@ -244,6 +289,32 @@ export default function ResumeEditor({
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                <div>
+                  <label className={labelClass}>City</label>
+                  <input
+                    type="text"
+                    value={w.city ?? ""}
+                    onChange={(e) =>
+                      updateWorkExperience(wi, { city: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="San Francisco"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Country</label>
+                  <input
+                    type="text"
+                    value={w.country ?? ""}
+                    onChange={(e) =>
+                      updateWorkExperience(wi, { country: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="United States"
+                  />
+                </div>
+              </div>
               <div className="grid grid-cols-3 gap-3 mb-3">
                 <div>
                   <label className={labelClass}>Start Date</label>
@@ -289,6 +360,12 @@ export default function ResumeEditor({
               </div>
 
               <label className={labelClass}>Bullets</label>
+              {w.bullets.length === 0 && (
+                <p className="text-xs text-slate-500 mb-2 bg-slate-100 border border-slate-200 rounded-lg px-3 py-2">
+                  One-line role (no bullets) — common for condensed employment history on
+                  tailored resumes. Add bullets if you want more detail.
+                </p>
+              )}
               <div className="space-y-2">
                 {w.bullets.map((bullet, bi) => (
                   <div key={bi} className="flex gap-2">
@@ -453,6 +530,66 @@ export default function ResumeEditor({
                     placeholder="2024"
                   />
                 </div>
+                <div>
+                  <label className={labelClass}>Start Date</label>
+                  <input
+                    type="text"
+                    value={edu.startDate ?? ""}
+                    onChange={(e) =>
+                      updateEducation(ei, { startDate: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="YYYY-MM"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>End Date</label>
+                  <input
+                    type="text"
+                    value={edu.endDate ?? ""}
+                    onChange={(e) =>
+                      updateEducation(ei, { endDate: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="YYYY-MM"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>City</label>
+                  <input
+                    type="text"
+                    value={edu.city ?? ""}
+                    onChange={(e) =>
+                      updateEducation(ei, { city: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Vancouver"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Country</label>
+                  <input
+                    type="text"
+                    value={edu.country ?? ""}
+                    onChange={(e) =>
+                      updateEducation(ei, { country: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Canada"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className={labelClass}>GPA (optional)</label>
+                  <input
+                    type="text"
+                    value={edu.gpa ?? ""}
+                    onChange={(e) =>
+                      updateEducation(ei, { gpa: e.target.value })
+                    }
+                    className={`${inputClass} max-w-xs`}
+                    placeholder="e.g. 3.8, 3.8/4.0"
+                  />
+                </div>
               </div>
               {resume.education.length > 1 && (
                 <div className="mt-3 pt-3 border-t border-slate-100 flex justify-end">
@@ -516,17 +653,48 @@ export default function ResumeEditor({
                 </div>
               </div>
               <div className="mb-3">
-                <label className={labelClass}>Description</label>
+                <label className={labelClass}>Description (optional)</label>
                 <textarea
-                  value={proj.description}
+                  value={proj.description ?? ""}
                   onChange={(e) =>
                     updateProject(pi, { description: e.target.value })
                   }
                   rows={2}
                   className={`${inputClass} resize-none`}
-                  placeholder="Describe the project with JD-relevant keywords..."
+                  placeholder="Brief summary of the project..."
                 />
               </div>
+
+              <label className={labelClass}>Bullets</label>
+              <div className="space-y-2 mb-3">
+                {(proj.bullets ?? []).map((bullet, bi) => (
+                  <div key={bi} className="flex gap-2">
+                    <textarea
+                      value={bullet}
+                      onChange={(e) => updateProjectBullet(pi, bi, e.target.value)}
+                      rows={2}
+                      className={`${inputClass} resize-none flex-1`}
+                      placeholder="Describe a feature or achievement..."
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeProjectBullet(pi, bi)}
+                      className="shrink-0 w-8 h-8 mt-1 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center"
+                      title="Remove bullet"
+                    >
+                      &#10005;
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => addProjectBullet(pi)}
+                  className="text-xs text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1 rounded hover:bg-indigo-50 transition-colors"
+                >
+                  + Add Bullet
+                </button>
+              </div>
+
               <div>
                 <label className={labelClass}>
                   Tech Stack (comma-separated)

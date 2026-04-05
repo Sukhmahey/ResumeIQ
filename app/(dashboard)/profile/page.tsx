@@ -173,9 +173,30 @@ export default function ProfilePage() {
           portfolio: data.portfolio ?? "",
           summary: data.summary ?? "",
           skills: data.skills ?? [],
-          workExperience: data.workExperience ?? [],
-          education: data.education ?? [],
-          projects: data.projects ?? [],
+          workExperience: (data.workExperience ?? []).map(
+            (w: { city?: string | null; country?: string | null }) => ({
+              ...w,
+              city: w.city ?? "",
+              country: w.country ?? "",
+            }),
+          ),
+          education: (data.education ?? []).map(
+            (e: { startDate?: string | null; endDate?: string | null; gpa?: string | null; city?: string | null; country?: string | null }) => ({
+              ...e,
+              startDate: e.startDate ?? "",
+              endDate: e.endDate ?? "",
+              gpa: e.gpa ?? "",
+              city: e.city ?? "",
+              country: e.country ?? "",
+            }),
+          ),
+          projects: (data.projects ?? []).map(
+            (p: { description?: string | null; bullets?: string[] | null }) => ({
+              ...p,
+              description: p.description ?? "",
+              bullets: p.bullets ?? [],
+            }),
+          ),
           certifications: data.certifications ?? [],
         });
         setProfile(data);

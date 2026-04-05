@@ -183,6 +183,11 @@ export default function PdfPreviewModal({
                       <p className="text-sm italic text-slate-600">
                         {e.institution}
                       </p>
+                      {e.gpa?.trim() ? (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          GPA: {e.gpa.trim()}
+                        </p>
+                      ) : null}
                     </div>
                   ))}
                 </ResumeSection>

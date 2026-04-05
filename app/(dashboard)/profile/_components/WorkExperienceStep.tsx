@@ -1,16 +1,23 @@
+import { useCallback } from "react";
 import { UseFormReturn, useFieldArray } from "react-hook-form";
 import { ProfileFormData } from "@/lib/validations/profile";
+import { sortWorkExperienceByStartDateDesc } from "@/lib/sortWorkExperience";
 
 export default function WorkExperienceStep({
   form,
 }: {
   form: UseFormReturn<ProfileFormData>;
 }) {
-  const { register, control, watch } = form;
-  const { fields, append, remove, update } = useFieldArray({
+  const { register, control, watch, getValues } = form;
+  const { fields, append, remove, update, replace } = useFieldArray({
     control,
     name: "workExperience",
   });
+
+  const reorderByStartDate = useCallback(() => {
+    const list = getValues("workExperience");
+    replace(sortWorkExperienceByStartDateDesc(list));
+  }, [getValues, replace]);
 
   return (
     <div className="space-y-6">
@@ -18,16 +25,19 @@ export default function WorkExperienceStep({
         <h2 className="text-lg font-medium">Work Experience</h2>
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
             append({
               company: "",
               role: "",
+              city: "",
+              country: "",
               startDate: "",
               endDate: "",
               current: false,
               bullets: [""],
-            })
-          }
+            });
+            queueMicrotask(() => reorderByStartDate());
+          }}
           className="text-sm bg-gray-900 text-white px-4 py-2 rounded-lg hover:bg-gray-700 transition-colors"
         >
           + Add Experience
@@ -77,11 +87,33 @@ export default function WorkExperienceStep({
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">
+                  City
+                </label>
+                <input
+                  {...register(`workExperience.${index}.city`)}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                  placeholder="San Francisco"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  Country
+                </label>
+                <input
+                  {...register(`workExperience.${index}.country`)}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                  placeholder="United States"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">
                   Start Date *
                 </label>
                 <input
                   type="month"
-                  {...register(`workExperience.${index}.startDate`)}
+                  {...register(`workExperience.${index}.startDate`, {
+                    onBlur: () => reorderByStartDate(),
+                  })}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
                 />
               </div>

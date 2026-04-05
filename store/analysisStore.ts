@@ -4,7 +4,9 @@ import {
   GapAnalysisItem,
   KeywordClassification,
   KnockoutCheck,
+  MultiSectorAssessment,
   ProposedResume,
+  ReframingTransparencyReport,
   ScoreBreakdown,
   ScoreTarget,
   Suggestion,
@@ -73,6 +75,8 @@ function applyPatch(
         {
           company: ep.company,
           role: ep.role,
+          city: ep.city,
+          country: ep.country,
           startDate: ep.startDate,
           endDate: ep.endDate,
           current: ep.current,
@@ -90,7 +94,12 @@ function applyPatch(
           institution: edp.institution,
           degree: edp.degree,
           field: edp.field,
+          startDate: edp.startDate,
+          endDate: edp.endDate,
           graduationYear: edp.graduationYear,
+          ...(edp.gpa?.trim() ? { gpa: edp.gpa.trim() } : {}),
+          city: edp.city,
+          country: edp.country,
         },
       ],
     };
@@ -103,6 +112,7 @@ function applyPatch(
         {
           name: pp.name,
           description: pp.description,
+          bullets: pp.bullets ?? [],
           techStack: pp.techStack,
           url: pp.url ?? "",
         },
@@ -136,6 +146,8 @@ interface AnalysisStore {
   keywordClassification: KeywordClassification | null;
   gapAnalysis: GapAnalysisItem[];
   scoreTargets: ScoreTarget[];
+  multiSectorAssessment: MultiSectorAssessment | null;
+  reframingTransparency: ReframingTransparencyReport | null;
   isLoading: boolean;
   error: string | null;
 
@@ -168,6 +180,8 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
   keywordClassification: null,
   gapAnalysis: [],
   scoreTargets: [],
+  multiSectorAssessment: null,
+  reframingTransparency: null,
   isLoading: false,
   error: null,
 
@@ -191,6 +205,8 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       keywordClassification: result.keywordClassification ?? null,
       gapAnalysis: result.gapAnalysis ?? [],
       scoreTargets: result.scoreTargets ?? [],
+      multiSectorAssessment: result.multiSectorAssessment ?? null,
+      reframingTransparency: result.reframingTransparency ?? null,
       changedSummary: false,
       addedSkills: [],
       improvedBullets: [],
@@ -198,7 +214,7 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
     }),
 
   setRescoreResult: (result) =>
-    set({
+    set((state) => ({
       scores: { ...result.scores },
       suggestions: [...result.suggestions],
       matchedKeywords: result.matchedKeywords,
@@ -209,11 +225,15 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       keywordClassification: result.keywordClassification ?? null,
       gapAnalysis: result.gapAnalysis ?? [],
       scoreTargets: result.scoreTargets ?? [],
+      multiSectorAssessment:
+        result.multiSectorAssessment ?? state.multiSectorAssessment,
+      reframingTransparency:
+        result.reframingTransparency ?? state.reframingTransparency,
       changedSummary: false,
       addedSkills: [],
       improvedBullets: [],
       error: null,
-    }),
+    })),
 
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
@@ -302,6 +322,8 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       keywordClassification: null,
       gapAnalysis: [],
       scoreTargets: [],
+      multiSectorAssessment: null,
+      reframingTransparency: null,
       isLoading: false,
       error: null,
       changedSummary: false,

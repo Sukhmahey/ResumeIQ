@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sortWorkExperienceByStartDateDesc } from "@/lib/sortWorkExperience";
 import { profileSchema } from "@/lib/validations/profile";
 
 export async function GET() {
@@ -20,7 +21,14 @@ export async function GET() {
     },
   });
 
-  return NextResponse.json(profile);
+  if (!profile) {
+    return NextResponse.json(null);
+  }
+
+  return NextResponse.json({
+    ...profile,
+    workExperience: sortWorkExperienceByStartDateDesc(profile.workExperience),
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -48,17 +56,30 @@ export async function POST(req: NextRequest) {
     ...profileData
   } = validated.data;
 
+  const sortedWork = sortWorkExperienceByStartDateDesc(workExperience);
+  const educationRows = education.map(({ id, ...e }) => ({
+    institution: e.institution,
+    degree: e.degree,
+    field: e.field,
+    startDate: e.startDate?.trim() || null,
+    endDate: e.endDate?.trim() || null,
+    graduationYear: e.graduationYear,
+    gpa: e.gpa?.trim() ? e.gpa.trim() : null,
+    city: e.city?.trim() || null,
+    country: e.country?.trim() || null,
+  }));
+
   const profile = await prisma.profile.upsert({
     where: { userId: session.user.id },
     update: {
       ...profileData,
       workExperience: {
         deleteMany: {},
-        create: workExperience.map(({ id, ...w }) => w),
+        create: sortedWork.map(({ id, ...w }) => w),
       },
       education: {
         deleteMany: {},
-        create: education.map(({ id, ...e }) => e),
+        create: educationRows,
       },
       projects: {
         deleteMany: {},
@@ -72,8 +93,8 @@ export async function POST(req: NextRequest) {
     create: {
       userId: session.user.id,
       ...profileData,
-      workExperience: { create: workExperience.map(({ id, ...w }) => w) },
-      education: { create: education.map(({ id, ...e }) => e) },
+      workExperience: { create: sortedWork.map(({ id, ...w }) => w) },
+      education: { create: educationRows },
       projects: { create: (projects ?? []).map(({ id, ...p }) => p) },
       certifications: {
         create: (certifications ?? []).map(({ id, ...c }) => c),
@@ -87,5 +108,11 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  return NextResponse.json(profile, { status: 200 });
+  return NextResponse.json(
+    {
+      ...profile,
+      workExperience: sortWorkExperienceByStartDateDesc(profile.workExperience),
+    },
+    { status: 200 },
+  );
 }

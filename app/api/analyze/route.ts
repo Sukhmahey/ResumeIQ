@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sortWorkExperienceByStartDateDesc } from "@/lib/sortWorkExperience";
 import groqClient from "@/lib/groq";
 import {
+  buildDefaultMultiSectorAssessment,
   buildJDAnalysisPrompt,
+  buildMultiSectorAssessmentPrompt,
   buildResumeConstructionPrompt,
   buildScoringPrompt,
 } from "@/lib/prompts";
@@ -11,7 +14,9 @@ import { UserProfile } from "@/types/profile";
 import {
   AnalysisResult,
   JDAnalysisResult,
+  MultiSectorAssessment,
   ProposedResume,
+  ReframingTransparencyReport,
 } from "@/types/analysis";
 
 async function callGroq(
@@ -126,23 +131,33 @@ export async function POST(req: NextRequest) {
       portfolio: dbProfile.portfolio ?? "",
       summary: dbProfile.summary ?? "",
       skills: dbProfile.skills,
-      workExperience: dbProfile.workExperience.map((w) => ({
-        company: w.company,
-        role: w.role,
-        startDate: w.startDate,
-        endDate: w.endDate ?? "",
-        current: w.current,
-        bullets: w.bullets,
-      })),
+      workExperience: sortWorkExperienceByStartDateDesc(
+        dbProfile.workExperience.map((w) => ({
+          company: w.company,
+          role: w.role,
+          city: w.city ?? "",
+          country: w.country ?? "",
+          startDate: w.startDate,
+          endDate: w.endDate ?? "",
+          current: w.current,
+          bullets: w.bullets,
+        })),
+      ),
       education: dbProfile.education.map((e) => ({
         institution: e.institution,
         degree: e.degree,
         field: e.field,
+        startDate: e.startDate ?? "",
+        endDate: e.endDate ?? "",
         graduationYear: e.graduationYear,
+        gpa: e.gpa ?? "",
+        city: e.city ?? "",
+        country: e.country ?? "",
       })),
       projects: dbProfile.projects.map((p) => ({
         name: p.name,
-        description: p.description,
+        description: p.description ?? "",
+        bullets: p.bullets ?? [],
         techStack: p.techStack,
         url: p.url ?? "",
       })),
@@ -176,16 +191,92 @@ export async function POST(req: NextRequest) {
 
     let proposedResume: ProposedResume;
 
+    let multiSector: MultiSectorAssessment | undefined;
+    let reframingTransparency: ReframingTransparencyReport | undefined;
+
     if (isRescore) {
       proposedResume = editedResume;
     } else {
+      // ── CALL 1.5: Multi-sector tailoring plan ──
+      let sectorAssessment: MultiSectorAssessment;
+      try {
+        const sectorRaw = await callGroq(
+          systemMsg,
+          buildMultiSectorAssessmentPrompt(profile, jdAnalysis, jobDescription),
+          8192,
+        );
+        sectorAssessment = JSON.parse(sectorRaw) as MultiSectorAssessment;
+        if (
+          !sectorAssessment.experiencePlans ||
+          !Array.isArray(sectorAssessment.experiencePlans)
+        ) {
+          throw new Error("Invalid multi-sector shape");
+        }
+      } catch {
+        sectorAssessment = buildDefaultMultiSectorAssessment(
+          profile,
+          jdAnalysis,
+        );
+      }
+      multiSector = sectorAssessment;
+
       // ── CALL 2: Resume Construction ──
       const resumeRaw = await callGroq(
         systemMsg,
-        buildResumeConstructionPrompt(profile, jdAnalysis, jobDescription),
+        buildResumeConstructionPrompt(
+          profile,
+          jdAnalysis,
+          jobDescription,
+          sectorAssessment,
+        ),
       );
-      const resumeResult = JSON.parse(resumeRaw);
+      const resumeResult = JSON.parse(resumeRaw) as {
+        proposedResume: ProposedResume;
+        reframingTransparency?: ReframingTransparencyReport;
+      };
       proposedResume = resumeResult.proposedResume;
+
+      // Carry over profile fields the AI doesn't return
+      proposedResume.workExperience = proposedResume.workExperience.map((w) => {
+        const match = profile.workExperience.find(
+          (pw) => pw.company === w.company,
+        );
+        return {
+          ...w,
+          city: w.city || match?.city || "",
+          country: w.country || match?.country || "",
+        };
+      });
+      proposedResume.education = proposedResume.education.map((e) => {
+        const match = profile.education.find(
+          (pe) => pe.institution === e.institution,
+        );
+        return {
+          ...e,
+          startDate: e.startDate || match?.startDate || "",
+          endDate: e.endDate || match?.endDate || "",
+          city: e.city || match?.city || "",
+          country: e.country || match?.country || "",
+        };
+      });
+      proposedResume.projects = proposedResume.projects.map((p) => {
+        const match = profile.projects.find((pp) => pp.name === p.name);
+        return {
+          ...p,
+          bullets: p.bullets ?? match?.bullets ?? [],
+        };
+      });
+
+      const rt = resumeResult.reframingTransparency;
+      reframingTransparency = rt
+        ? {
+            titleChanges: rt.titleChanges ?? [],
+            bulletPairs: rt.bulletPairs ?? [],
+            suppressedBullets: rt.suppressedBullets ?? [],
+            inferredQuantifications: rt.inferredQuantifications ?? [],
+            excludedExperiences: rt.excludedExperiences ?? [],
+          }
+        : undefined;
 
       if (!proposedResume?.summary) {
         return NextResponse.json(
@@ -240,6 +331,10 @@ export async function POST(req: NextRequest) {
       missingSkills: scoringResult.missingSkills ?? [],
       atsRedFlags: scoringResult.atsRedFlags ?? [],
       suggestions: scoringResult.suggestions ?? [],
+      ...(multiSector ? { multiSectorAssessment: multiSector } : {}),
+      ...(reframingTransparency
+        ? { reframingTransparency }
+        : {}),
     };
 
     await prisma.analysis.create({

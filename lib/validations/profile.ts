@@ -25,6 +25,8 @@ export const workExperienceSchema = z.object({
   id: z.string().optional(),
   company: trimmed.min(1, "Company name is required"),
   role: trimmed.min(1, "Role is required"),
+  city: optionalTrimmed,
+  country: optionalTrimmed,
   startDate: monthDate,
   endDate: z
     .string()
@@ -38,18 +40,33 @@ export const workExperienceSchema = z.object({
     .transform((arr) => arr.filter((s) => s.length > 0)),
 });
 
+const optionalMonthDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}$/, "Use the date picker to select a month")
+  .optional()
+  .or(z.literal(""));
+
 export const educationSchema = z.object({
   id: z.string().optional(),
   institution: trimmed.min(1, "Institution is required"),
   degree: trimmed.min(1, "Degree is required"),
   field: trimmed.min(1, "Field of study is required"),
+  startDate: optionalMonthDate,
+  endDate: optionalMonthDate,
   graduationYear: yearString,
+  gpa: optionalTrimmed,
+  city: optionalTrimmed,
+  country: optionalTrimmed,
 });
 
 export const projectSchema = z.object({
   id: z.string().optional(),
   name: trimmed.min(1, "Project name is required"),
-  description: trimmed.min(1, "Description is required"),
+  description: optionalTrimmed,
+  bullets: z
+    .array(z.string().trim())
+    .transform((arr) => arr.filter((s) => s.length > 0)),
   techStack: z
     .array(z.string().trim())
     .transform((arr) => arr.filter((s) => s.length > 0)),

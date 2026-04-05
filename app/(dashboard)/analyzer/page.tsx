@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAnalysisStore } from "@/store/analysisStore";
 import { useProfileStore } from "@/store/profileStore";
 import ScoreRing from "./_components/ScoreRing";
@@ -19,9 +19,16 @@ export default function AnalyzerPage() {
   const [jd, setJd] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   const profile = useProfileStore((s) => s.profile);
+  const autoTriggered = useRef(false);
 
   const {
+    jobDescription: storeJd,
+    jobTitle,
+    company,
+    applyUrl: jobApplyUrl,
+    source: jobSource,
     proposedResume,
+    editableProfile,
     scores,
     suggestions,
     matchedKeywords,
@@ -43,10 +50,65 @@ export default function AnalyzerPage() {
     setLoading,
     setError,
     updateProposedResume,
+    updateEditableProfile,
+    initEditableProfile,
     applySuggestion,
     applyScoreTargetItem,
+    includeSkills,
+    includeProjects,
+    includeCertifications,
+    setIncludeSkills,
+    setIncludeProjects,
+    setIncludeCertifications,
     reset,
   } = useAnalysisStore();
+
+  useEffect(() => {
+    if (storeJd && !autoTriggered.current && !proposedResume) {
+      setJd(storeJd);
+      if (profile) {
+        autoTriggered.current = true;
+        const doAutoAnalyze = async () => {
+          setLoading(true);
+          try {
+            const res = await fetch("/api/analyze", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                jobDescription: storeJd,
+                jobTitle,
+                company,
+                applyUrl: jobApplyUrl,
+                source: jobSource,
+              }),
+            });
+            if (!res.ok) {
+              const data = await res.json();
+              throw new Error(data.error || "Analysis failed");
+            }
+            const data = await res.json();
+            setResult(data);
+            initEditableProfile({
+              fullName: profile.fullName ?? "",
+              email: profile.email ?? "",
+              phone: profile.phone ?? "",
+              city: profile.city ?? "",
+              province: profile.province ?? "",
+              country: profile.country ?? "",
+              linkedin: profile.linkedin ?? "",
+              github: profile.github ?? "",
+              portfolio: profile.portfolio ?? "",
+            });
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "Something went wrong");
+          } finally {
+            setLoading(false);
+          }
+        };
+        doAutoAnalyze();
+      }
+    }
+  }, [storeJd, profile, proposedResume, jobTitle, company, jobApplyUrl, jobSource, setLoading, setResult, setError, initEditableProfile]);
 
   const handleAnalyze = async () => {
     if (!jd.trim()) return;
@@ -58,7 +120,13 @@ export default function AnalyzerPage() {
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription: jd }),
+        body: JSON.stringify({
+          jobDescription: jd,
+          jobTitle: jobTitle || undefined,
+          company: company || undefined,
+          applyUrl: jobApplyUrl || undefined,
+          source: jobSource || undefined,
+        }),
       });
 
       if (!res.ok) {
@@ -68,6 +136,19 @@ export default function AnalyzerPage() {
 
       const data = await res.json();
       setResult(data);
+      if (profile) {
+        initEditableProfile({
+          fullName: profile.fullName ?? "",
+          email: profile.email ?? "",
+          phone: profile.phone ?? "",
+          city: profile.city ?? "",
+          province: profile.province ?? "",
+          country: profile.country ?? "",
+          linkedin: profile.linkedin ?? "",
+          github: profile.github ?? "",
+          portfolio: profile.portfolio ?? "",
+        });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
@@ -113,11 +194,11 @@ export default function AnalyzerPage() {
   };
 
   const handleDownload = () => {
-    if (!proposedResume || !profile) return;
-    generateResumePdf(proposedResume, profile);
+    if (!proposedResume || !editableProfile) return;
+    generateResumePdf(proposedResume, editableProfile, { includeSkills, includeProjects, includeCertifications });
   };
 
-  const hasResult = proposedResume && scores && profile;
+  const hasResult = proposedResume && scores && editableProfile;
   const hasKnockoutFailures =
     knockoutCriteria.length > 0 && knockoutCriteria.some((k) => !k.met);
 
@@ -129,6 +210,32 @@ export default function AnalyzerPage() {
       <p className="text-slate-500 text-sm mb-6">
         Paste a job description to generate a tailored, ATS-optimized resume
       </p>
+
+      {/* Job meta from Job Search */}
+      {jobTitle && (
+        <div className="mb-4 flex items-center gap-3 p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
+          <svg className="w-5 h-5 text-indigo-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-indigo-900">{jobTitle}</p>
+            <p className="text-xs text-indigo-600">
+              {company}
+              {jobSource && <span> · via {jobSource}</span>}
+            </p>
+          </div>
+          {jobApplyUrl && (
+            <a
+              href={jobApplyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-auto text-xs px-3 py-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition-colors shrink-0"
+            >
+              Apply Link
+            </a>
+          )}
+        </div>
+      )}
 
       <div className="mb-8">
         <textarea
@@ -342,21 +449,30 @@ export default function AnalyzerPage() {
             {/* Editable Resume */}
             <ResumeEditor
               resume={proposedResume}
+              personalInfo={editableProfile}
               onUpdate={updateProposedResume}
+              onUpdatePersonal={updateEditableProfile}
               changedSummary={changedSummary}
               addedSkills={addedSkills}
               improvedBullets={improvedBullets}
+              includeSkills={includeSkills}
+              includeProjects={includeProjects}
+              includeCertifications={includeCertifications}
+              onToggleSkills={setIncludeSkills}
+              onToggleProjects={setIncludeProjects}
+              onToggleCertifications={setIncludeCertifications}
             />
           </div>
         </div>
       )}
 
       {/* PDF Preview Modal */}
-      {showPreview && proposedResume && profile && (
+      {showPreview && proposedResume && editableProfile && (
         <PdfPreviewModal
           resume={proposedResume}
-          profile={profile}
+          profile={editableProfile}
           onClose={() => setShowPreview(false)}
+          sectionOptions={{ includeSkills, includeProjects, includeCertifications }}
         />
       )}
     </div>

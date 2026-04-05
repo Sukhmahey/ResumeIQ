@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import { ProposedResume } from "@/types/analysis";
-import { UserProfile } from "@/types/profile";
+import { ResumePersonalInfo } from "@/types/profile";
 import { formatDateRange } from "./format";
 
 const MARGIN = 19.05; // 0.75in
@@ -17,7 +17,18 @@ function wrapText(doc: jsPDF, text: string, maxWidth: number): string[] {
   return doc.splitTextToSize(text, maxWidth);
 }
 
-function buildPdfDoc(resume: ProposedResume, profile: UserProfile): jsPDF {
+export interface PdfSectionOptions {
+  includeSkills?: boolean;
+  includeProjects?: boolean;
+  includeCertifications?: boolean;
+}
+
+function buildPdfDoc(
+  resume: ProposedResume,
+  profile: ResumePersonalInfo,
+  options: PdfSectionOptions = {},
+): jsPDF {
+  const { includeSkills = true, includeProjects = true, includeCertifications = true } = options;
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   let y = MARGIN;
 
@@ -159,7 +170,7 @@ function buildPdfDoc(resume: ProposedResume, profile: UserProfile): jsPDF {
   }
 
   // ── Skills ──
-  if (resume.skills.length > 0) {
+  if (includeSkills && resume.skills.length > 0) {
     drawSectionHeader("Skills");
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
@@ -207,7 +218,7 @@ function buildPdfDoc(resume: ProposedResume, profile: UserProfile): jsPDF {
   }
 
   // ── Projects ──
-  if (resume.projects.length > 0) {
+  if (includeProjects && resume.projects.length > 0) {
     drawSectionHeader("Projects");
 
     resume.projects.forEach((p) => {
@@ -246,7 +257,7 @@ function buildPdfDoc(resume: ProposedResume, profile: UserProfile): jsPDF {
   }
 
   // ── Certifications ──
-  if (resume.certifications && resume.certifications.length > 0) {
+  if (includeCertifications && resume.certifications && resume.certifications.length > 0) {
     drawSectionHeader("Certifications");
 
     resume.certifications.forEach((c) => {
@@ -264,17 +275,19 @@ function buildPdfDoc(resume: ProposedResume, profile: UserProfile): jsPDF {
 
 export function generateResumePdf(
   resume: ProposedResume,
-  profile: UserProfile,
+  profile: ResumePersonalInfo,
+  options?: PdfSectionOptions,
 ) {
-  const doc = buildPdfDoc(resume, profile);
+  const doc = buildPdfDoc(resume, profile, options);
   const fileName = `${profile.fullName.replace(/\s+/g, "_")}_Resume.pdf`;
   doc.save(fileName);
 }
 
 export function generateResumePdfBlob(
   resume: ProposedResume,
-  profile: UserProfile,
+  profile: ResumePersonalInfo,
+  options?: PdfSectionOptions,
 ): Blob {
-  const doc = buildPdfDoc(resume, profile);
+  const doc = buildPdfDoc(resume, profile, options);
   return doc.output("blob");
 }

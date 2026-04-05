@@ -2,21 +2,38 @@
 
 import { useState, useCallback } from "react";
 import { ProposedResume } from "@/types/analysis";
+import { ResumePersonalInfo } from "@/types/profile";
 
 interface ResumeEditorProps {
   resume: ProposedResume;
+  personalInfo: ResumePersonalInfo;
   onUpdate: (updates: Partial<ProposedResume>) => void;
+  onUpdatePersonal: (updates: Partial<ResumePersonalInfo>) => void;
   changedSummary: boolean;
   addedSkills: string[];
   improvedBullets: string[];
+  includeSkills: boolean;
+  includeProjects: boolean;
+  includeCertifications: boolean;
+  onToggleSkills: (v: boolean) => void;
+  onToggleProjects: (v: boolean) => void;
+  onToggleCertifications: (v: boolean) => void;
 }
 
 export default function ResumeEditor({
   resume,
+  personalInfo,
   onUpdate,
+  onUpdatePersonal,
   changedSummary,
   addedSkills,
   improvedBullets,
+  includeSkills,
+  includeProjects,
+  includeCertifications,
+  onToggleSkills,
+  onToggleProjects,
+  onToggleCertifications,
 }: ResumeEditorProps) {
   const [newSkill, setNewSkill] = useState("");
 
@@ -221,6 +238,90 @@ export default function ResumeEditor({
 
   return (
     <div className="space-y-5">
+      {/* Personal Info */}
+      <section className="border border-slate-200 rounded-xl p-5 bg-white shadow-sm">
+        <h3 className="font-semibold text-xs uppercase tracking-wide text-slate-500 mb-3 flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+          Personal Info
+        </h3>
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <div>
+            <label className={labelClass}>Full Name</label>
+            <input
+              type="text"
+              value={personalInfo.fullName}
+              onChange={(e) => onUpdatePersonal({ fullName: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Email</label>
+            <input
+              type="text"
+              value={personalInfo.email}
+              onChange={(e) => onUpdatePersonal({ email: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Phone</label>
+            <input
+              type="text"
+              value={personalInfo.phone}
+              onChange={(e) => onUpdatePersonal({ phone: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Location</label>
+            <input
+              type="text"
+              value={[personalInfo.city, personalInfo.province, personalInfo.country].filter(Boolean).join(", ")}
+              onChange={(e) => {
+                const parts = e.target.value.split(",").map((s) => s.trim());
+                onUpdatePersonal({
+                  city: parts[0] ?? "",
+                  province: parts[1] ?? "",
+                  country: parts[2] ?? "",
+                });
+              }}
+              className={inputClass}
+              placeholder="City, Province, Country"
+            />
+          </div>
+          <div>
+            <label className={labelClass}>LinkedIn</label>
+            <input
+              type="text"
+              value={personalInfo.linkedin}
+              onChange={(e) => onUpdatePersonal({ linkedin: e.target.value })}
+              className={inputClass}
+              placeholder="Clear to remove from resume"
+            />
+          </div>
+          <div>
+            <label className={labelClass}>GitHub</label>
+            <input
+              type="text"
+              value={personalInfo.github}
+              onChange={(e) => onUpdatePersonal({ github: e.target.value })}
+              className={inputClass}
+              placeholder="Clear to remove from resume"
+            />
+          </div>
+          <div className="col-span-2">
+            <label className={labelClass}>Portfolio</label>
+            <input
+              type="text"
+              value={personalInfo.portfolio}
+              onChange={(e) => onUpdatePersonal({ portfolio: e.target.value })}
+              className={inputClass}
+              placeholder="Clear to remove from resume"
+            />
+          </div>
+        </div>
+      </section>
+
       {/* Summary */}
       <section className="border border-slate-200 rounded-xl p-5 bg-white shadow-sm">
         <h3 className="font-semibold text-xs uppercase tracking-wide text-slate-500 mb-3 flex items-center gap-2">
@@ -416,10 +517,23 @@ export default function ResumeEditor({
       </section>
 
       {/* Skills */}
-      <section className="border border-slate-200 rounded-xl p-5 bg-white shadow-sm">
+      <section className={`border rounded-xl p-5 shadow-sm ${includeSkills ? "border-slate-200 bg-white" : "border-dashed border-slate-300 bg-slate-50/50"}`}>
         <h3 className="font-semibold text-xs uppercase tracking-wide text-slate-500 mb-3 flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
-          Skills
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeSkills}
+              onChange={(e) => onToggleSkills(e.target.checked)}
+              className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+            Skills
+          </label>
+          {!includeSkills && (
+            <span className="ml-auto text-[10px] font-normal normal-case tracking-normal text-slate-400">
+              Excluded from PDF
+            </span>
+          )}
         </h3>
         <div className="flex flex-wrap gap-1.5 mb-3">
           {resume.skills.map((skill) => (
@@ -615,10 +729,23 @@ export default function ResumeEditor({
       </section>
 
       {/* Projects */}
-      <section className="border border-slate-200 rounded-xl p-5 bg-white shadow-sm">
+      <section className={`border rounded-xl p-5 shadow-sm ${includeProjects ? "border-slate-200 bg-white" : "border-dashed border-slate-300 bg-slate-50/50"}`}>
         <h3 className="font-semibold text-xs uppercase tracking-wide text-slate-500 mb-3 flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-          Projects
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeProjects}
+              onChange={(e) => onToggleProjects(e.target.checked)}
+              className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+            Projects
+          </label>
+          {!includeProjects && (
+            <span className="ml-auto text-[10px] font-normal normal-case tracking-normal text-slate-400">
+              Excluded from PDF
+            </span>
+          )}
         </h3>
         <div className="space-y-4">
           {resume.projects.map((proj, pi) => (
@@ -736,10 +863,23 @@ export default function ResumeEditor({
       </section>
 
       {/* Certifications */}
-      <section className="border border-slate-200 rounded-xl p-5 bg-white shadow-sm">
+      <section className={`border rounded-xl p-5 shadow-sm ${includeCertifications ? "border-slate-200 bg-white" : "border-dashed border-slate-300 bg-slate-50/50"}`}>
         <h3 className="font-semibold text-xs uppercase tracking-wide text-slate-500 mb-3 flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-          Certifications
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeCertifications}
+              onChange={(e) => onToggleCertifications(e.target.checked)}
+              className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+            Certifications
+          </label>
+          {!includeCertifications && (
+            <span className="ml-auto text-[10px] font-normal normal-case tracking-normal text-slate-400">
+              Excluded from PDF
+            </span>
+          )}
         </h3>
         <div className="space-y-4">
           {resume.certifications.map((cert, ci) => (

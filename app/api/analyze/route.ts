@@ -91,6 +91,10 @@ export async function POST(req: NextRequest) {
         skillsAlignment: number;
         educationFit: number;
       };
+      jobTitle?: string;
+      company?: string;
+      applyUrl?: string;
+      source?: string;
     } = await req.json();
 
     const { jobDescription, proposedResume: editedResume, currentScores } = body;
@@ -343,6 +347,10 @@ export async function POST(req: NextRequest) {
         jobDescription,
         overallScore: result.scores.overall,
         resultJson: result as object,
+        ...(body.jobTitle ? { jobTitle: body.jobTitle } : {}),
+        ...(body.company ? { company: body.company } : {}),
+        ...(body.applyUrl ? { applyUrl: body.applyUrl } : {}),
+        ...(body.source ? { source: body.source } : {}),
       },
     });
 

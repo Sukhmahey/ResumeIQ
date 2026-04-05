@@ -615,12 +615,12 @@ Return 8–12 suggestions. ALL from the candidate's ACTUAL profile. NEVER invent
 
 Required coverage:
   1. ONE "rewrite_summary" — 40-60 words, 4 sentences, no name, JD title + keywords + soft skills. Priority: HIGH.
-  2. MULTIPLE "add_skill" — tech skills from profile matching JD not already in resume. Priority: HIGH.
+  2. MULTIPLE "add_skill" — skills from profile matching JD not already in resume. Include BOTH technical AND non-technical skills (e.g. project management, customer service, inventory management, team leadership, data entry, scheduling). Match whatever the JD asks for. Priority: HIGH.
   3. MULTIPLE "improve_bullet" — bullet rewrites for each work experience with JD keywords. Priority: HIGH/MEDIUM.
 
 Patch shapes:
   "rewrite_summary": { "field": "summary", "value": "full 40-60 word summary text" }
-  "add_skill": { "field": "skills", "value": "TechSkillName" }
+  "add_skill": { "field": "skills", "value": "SkillName" }
   "improve_bullet" / "add_keyword": { "field": "workBullet", "bulletPatch": { "company": "exact company", "originalBullet": "exact text from resume", "improvedBullet": "rewritten" } }
 
 FORBIDDEN: add_experience, add_education, add_project, add_certification in suggestions.

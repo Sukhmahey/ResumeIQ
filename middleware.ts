@@ -5,9 +5,8 @@ export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const isOnDashboard =
     req.nextUrl.pathname.startsWith("/profile") ||
-    req.nextUrl.pathname.startsWith("/analyzer") ||
-    req.nextUrl.pathname.startsWith("/editor") ||
-    req.nextUrl.pathname.startsWith("/export");
+    req.nextUrl.pathname.startsWith("/job-search") ||
+    req.nextUrl.pathname.startsWith("/analyzer");
   const isOnAuthPage =
     req.nextUrl.pathname.startsWith("/login") ||
     req.nextUrl.pathname.startsWith("/register");

@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ProposedResume } from "@/types/analysis";
-import { UserProfile } from "@/types/profile";
-import { generateResumePdfBlob, generateResumePdf } from "@/lib/pdf";
+import { ResumePersonalInfo } from "@/types/profile";
+import { generateResumePdfBlob, generateResumePdf, type PdfSectionOptions } from "@/lib/pdf";
 import { formatDateRange } from "@/lib/format";
 
 type Tab = "preview" | "pdf";
@@ -12,23 +12,28 @@ export default function PdfPreviewModal({
   resume,
   profile,
   onClose,
+  sectionOptions,
 }: {
   resume: ProposedResume;
-  profile: UserProfile;
+  profile: ResumePersonalInfo;
   onClose: () => void;
+  sectionOptions?: PdfSectionOptions;
 }) {
+  const includeSkills = sectionOptions?.includeSkills ?? true;
+  const includeProjects = sectionOptions?.includeProjects ?? true;
+  const includeCertifications = sectionOptions?.includeCertifications ?? true;
   const [activeTab, setActiveTab] = useState<Tab>("preview");
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    const blob = generateResumePdfBlob(resume, profile);
+    const blob = generateResumePdfBlob(resume, profile, sectionOptions);
     const url = URL.createObjectURL(blob);
     setBlobUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [resume, profile]);
+  }, [resume, profile, sectionOptions]);
 
   const handleDownload = () => {
-    generateResumePdf(resume, profile);
+    generateResumePdf(resume, profile, sectionOptions);
   };
 
   const contact = [
@@ -142,6 +147,11 @@ export default function PdfPreviewModal({
                       </div>
                       <p className="text-sm italic text-slate-600 mb-1">
                         {w.company}
+                        {(w.city || w.country) && (
+                          <span className="not-italic text-slate-400 text-xs ml-1">
+                            ({[w.city, w.country].filter(Boolean).join(", ")})
+                          </span>
+                        )}
                       </p>
                       <ul className="list-disc list-outside ml-4 space-y-0.5">
                         {w.bullets.map((b, bi) => (
@@ -159,7 +169,7 @@ export default function PdfPreviewModal({
               )}
 
               {/* Skills */}
-              {resume.skills.length > 0 && (
+              {includeSkills && resume.skills.length > 0 && (
                 <ResumeSection title="Skills">
                   <p className="text-sm text-slate-700">
                     {resume.skills.join(", ")}
@@ -177,11 +187,18 @@ export default function PdfPreviewModal({
                           {e.degree} in {e.field}
                         </span>
                         <span className="text-xs text-slate-500">
-                          {e.graduationYear}
+                          {e.startDate || e.endDate
+                            ? formatDateRange(e.startDate ?? "", e.endDate, false)
+                            : e.graduationYear}
                         </span>
                       </div>
                       <p className="text-sm italic text-slate-600">
                         {e.institution}
+                        {(e.city || e.country) && (
+                          <span className="not-italic text-slate-400 text-xs ml-1">
+                            ({[e.city, e.country].filter(Boolean).join(", ")})
+                          </span>
+                        )}
                       </p>
                       {e.gpa?.trim() ? (
                         <p className="text-xs text-slate-500 mt-0.5">
@@ -194,28 +211,41 @@ export default function PdfPreviewModal({
               )}
 
               {/* Projects */}
-              {resume.projects.length > 0 && (
+              {includeProjects && resume.projects.length > 0 && (
                 <ResumeSection title="Projects">
                   {resume.projects.map((p, i) => (
                     <div key={i} className={i > 0 ? "mt-3" : ""}>
-                      <span className="font-semibold text-sm text-slate-900">
-                        {p.name}
-                      </span>
-                      {p.techStack.length > 0 && (
-                        <span className="text-xs text-slate-500 ml-1">
-                          [{p.techStack.join(", ")}]
+                      <div className="flex justify-between items-baseline">
+                        <span className="font-semibold text-sm text-slate-900">
+                          {p.name}
                         </span>
+                        {p.url && (
+                          <span className="text-xs text-indigo-500 ml-2 shrink-0">
+                            {p.url}
+                          </span>
+                        )}
+                      </div>
+                      {p.description && (
+                        <p className="text-sm text-slate-700 mt-0.5">
+                          {p.description}
+                        </p>
                       )}
-                      <p className="text-sm text-slate-700 mt-0.5">
-                        {p.description}
-                      </p>
+                      {(p.bullets ?? []).length > 0 && (
+                        <ul className="list-disc list-outside ml-4 space-y-0.5 mt-0.5">
+                          {(p.bullets ?? []).map((b, bi) => (
+                            <li key={bi} className="text-sm leading-snug text-slate-700">
+                              {b}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   ))}
                 </ResumeSection>
               )}
 
               {/* Certifications */}
-              {resume.certifications.length > 0 && (
+              {includeCertifications && resume.certifications.length > 0 && (
                 <ResumeSection title="Certifications">
                   <ul className="list-disc list-outside ml-4 space-y-0.5">
                     {resume.certifications.map((c, i) => (

@@ -36,6 +36,33 @@ export default function LoginPage() {
             Sign in with Google
           </button>
         </form>
+
+        <div className="relative my-6">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-gray-200" />
+          </div>
+          <div className="relative flex justify-center text-xs">
+            <span className="bg-white px-3 text-gray-400 uppercase tracking-wide">or</span>
+          </div>
+        </div>
+
+        <form
+          action={async () => {
+            "use server";
+            await signIn("guest", { redirectTo: "/analyzer" });
+          }}
+        >
+          <button
+            type="submit"
+            className="w-full py-3 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 font-medium hover:bg-indigo-100 transition-colors"
+          >
+            Continue as Guest
+          </button>
+        </form>
+        <p className="text-xs text-gray-400 text-center mt-3">
+          Guest mode uses a sample profile — perfect for recruiters or quick testing.
+          No sign-up required.
+        </p>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   Suggestion,
   SuggestionPatch,
 } from "@/types/analysis";
+import { ResumePersonalInfo } from "@/types/profile";
 
 function applyPatch(
   resume: ProposedResume,
@@ -134,8 +135,13 @@ function applyPatch(
 
 interface AnalysisStore {
   jobDescription: string;
+  jobTitle: string;
+  company: string;
+  applyUrl: string;
+  source: string;
   originalResult: AnalysisResult | null;
   proposedResume: ProposedResume | null;
+  editableProfile: ResumePersonalInfo | null;
   scores: ScoreBreakdown | null;
   suggestions: Suggestion[];
   matchedKeywords: string[];
@@ -155,21 +161,36 @@ interface AnalysisStore {
   addedSkills: string[];
   improvedBullets: string[];
 
+  includeSkills: boolean;
+  includeProjects: boolean;
+  includeCertifications: boolean;
+
   setJobDescription: (jd: string) => void;
+  setJobMeta: (meta: { jobTitle: string; company: string; applyUrl: string; source: string }) => void;
   setResult: (result: AnalysisResult) => void;
   setRescoreResult: (result: AnalysisResult) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   updateProposedResume: (updates: Partial<ProposedResume>) => void;
+  updateEditableProfile: (updates: Partial<ResumePersonalInfo>) => void;
+  initEditableProfile: (profile: ResumePersonalInfo) => void;
   applySuggestion: (id: string) => void;
   applyScoreTargetItem: (target: number, itemIndex: number) => void;
+  setIncludeSkills: (v: boolean) => void;
+  setIncludeProjects: (v: boolean) => void;
+  setIncludeCertifications: (v: boolean) => void;
   reset: () => void;
 }
 
 export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
   jobDescription: "",
+  jobTitle: "",
+  company: "",
+  applyUrl: "",
+  source: "",
   originalResult: null,
   proposedResume: null,
+  editableProfile: null,
   scores: null,
   suggestions: [],
   matchedKeywords: [],
@@ -189,7 +210,12 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
   addedSkills: [] as string[],
   improvedBullets: [] as string[],
 
+  includeSkills: true,
+  includeProjects: true,
+  includeCertifications: true,
+
   setJobDescription: (jd) => set({ jobDescription: jd }),
+  setJobMeta: (meta) => set(meta),
 
   setResult: (result) =>
     set({
@@ -243,6 +269,14 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
     if (!proposedResume) return;
     set({ proposedResume: { ...proposedResume, ...updates } });
   },
+
+  updateEditableProfile: (updates) => {
+    const { editableProfile } = get();
+    if (!editableProfile) return;
+    set({ editableProfile: { ...editableProfile, ...updates } });
+  },
+
+  initEditableProfile: (profile) => set({ editableProfile: { ...profile } }),
 
   applySuggestion: (id) => {
     const { proposedResume, scores, suggestions, addedSkills, improvedBullets } =
@@ -307,11 +341,20 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
     });
   },
 
+  setIncludeSkills: (v) => set({ includeSkills: v }),
+  setIncludeProjects: (v) => set({ includeProjects: v }),
+  setIncludeCertifications: (v) => set({ includeCertifications: v }),
+
   reset: () =>
     set({
       jobDescription: "",
+      jobTitle: "",
+      company: "",
+      applyUrl: "",
+      source: "",
       originalResult: null,
       proposedResume: null,
+      editableProfile: null,
       scores: null,
       suggestions: [],
       matchedKeywords: [],
@@ -329,5 +372,8 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       changedSummary: false,
       addedSkills: [],
       improvedBullets: [],
+      includeSkills: true,
+      includeProjects: true,
+      includeCertifications: true,
     }),
 }));

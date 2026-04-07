@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ProposedResume } from "@/types/analysis";
 import { ResumePersonalInfo } from "@/types/profile";
 import { generateResumePdfBlob, generateResumePdf, type PdfSectionOptions } from "@/lib/pdf";
-import { formatDateRange } from "@/lib/format";
+import { formatDateRange, formatEducationDegreeLine } from "@/lib/format";
 
 type Tab = "preview" | "pdf";
 
@@ -22,6 +22,8 @@ export default function PdfPreviewModal({
   const includeSkills = sectionOptions?.includeSkills ?? true;
   const includeProjects = sectionOptions?.includeProjects ?? true;
   const includeCertifications = sectionOptions?.includeCertifications ?? true;
+  const excludedExperiences = sectionOptions?.excludedExperiences;
+  const isTechJob = sectionOptions?.isTechJob ?? true;
   const [activeTab, setActiveTab] = useState<Tab>("preview");
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
@@ -43,8 +45,7 @@ export default function PdfPreviewModal({
       .filter(Boolean)
       .join(", "),
     profile.linkedin,
-    profile.github,
-    profile.portfolio,
+    ...(isTechJob ? [profile.github, profile.portfolio] : []),
   ].filter(Boolean);
 
   return (
@@ -133,15 +134,15 @@ export default function PdfPreviewModal({
               )}
 
               {/* Work Experience */}
-              {resume.workExperience.length > 0 && (
+              {resume.workExperience.filter((_, i) => !excludedExperiences?.has(i)).length > 0 && (
                 <ResumeSection title="Work Experience">
-                  {resume.workExperience.map((w, i) => (
+                  {resume.workExperience.filter((_, i) => !excludedExperiences?.has(i)).map((w, i) => (
                     <div key={i} className={i > 0 ? "mt-4" : ""}>
-                      <div className="flex justify-between items-baseline">
-                        <span className="font-semibold text-sm text-slate-900">
+                      <div className="flex justify-between items-baseline gap-3">
+                        <span className="font-semibold text-sm text-slate-900 min-w-0 flex-1 pr-2 break-words">
                           {w.role}
                         </span>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-slate-500 shrink-0 text-right tabular-nums">
                           {formatDateRange(w.startDate, w.endDate, w.current)}
                         </span>
                       </div>
@@ -182,11 +183,11 @@ export default function PdfPreviewModal({
                 <ResumeSection title="Education">
                   {resume.education.map((e, i) => (
                     <div key={i} className={i > 0 ? "mt-2" : ""}>
-                      <div className="flex justify-between items-baseline">
-                        <span className="font-semibold text-sm text-slate-900">
-                          {e.degree} in {e.field}
+                      <div className="flex justify-between items-baseline gap-3">
+                        <span className="font-semibold text-sm text-slate-900 min-w-0 flex-1 pr-2 break-words">
+                          {formatEducationDegreeLine(e.degree, e.field)}
                         </span>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-slate-500 shrink-0 text-right tabular-nums">
                           {e.startDate || e.endDate
                             ? formatDateRange(e.startDate ?? "", e.endDate, false)
                             : e.graduationYear}

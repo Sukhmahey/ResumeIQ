@@ -15,9 +15,11 @@ interface ResumeEditorProps {
   includeSkills: boolean;
   includeProjects: boolean;
   includeCertifications: boolean;
+  excludedExperiences: Set<number>;
   onToggleSkills: (v: boolean) => void;
   onToggleProjects: (v: boolean) => void;
   onToggleCertifications: (v: boolean) => void;
+  onToggleExperience: (index: number) => void;
 }
 
 export default function ResumeEditor({
@@ -31,9 +33,11 @@ export default function ResumeEditor({
   includeSkills,
   includeProjects,
   includeCertifications,
+  excludedExperiences,
   onToggleSkills,
   onToggleProjects,
   onToggleCertifications,
+  onToggleExperience,
 }: ResumeEditorProps) {
   const [newSkill, setNewSkill] = useState("");
 
@@ -359,11 +363,29 @@ export default function ResumeEditor({
           Work Experience
         </h3>
         <div className="space-y-5">
-          {resume.workExperience.map((w, wi) => (
+          {resume.workExperience.map((w, wi) => {
+            const included = !excludedExperiences.has(wi);
+            return (
             <div
               key={wi}
-              className="border border-slate-100 rounded-lg p-4 bg-slate-50/50"
+              className={`border rounded-lg p-4 ${included ? "border-slate-100 bg-slate-50/50" : "border-dashed border-slate-300 bg-slate-50/30"}`}
             >
+              <label className="flex items-center gap-2 cursor-pointer mb-3">
+                <input
+                  type="checkbox"
+                  checked={included}
+                  onChange={() => onToggleExperience(wi)}
+                  className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="text-xs font-medium text-slate-500">
+                  {included ? "Included in PDF" : "Excluded from PDF"}
+                </span>
+                {!included && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 ml-auto">
+                    {w.role} at {w.company}
+                  </span>
+                )}
+              </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className={labelClass}>Role</label>
@@ -462,9 +484,8 @@ export default function ResumeEditor({
 
               <label className={labelClass}>Bullets</label>
               {w.bullets.length === 0 && (
-                <p className="text-xs text-slate-500 mb-2 bg-slate-100 border border-slate-200 rounded-lg px-3 py-2">
-                  One-line role (no bullets) — common for condensed employment history on
-                  tailored resumes. Add bullets if you want more detail.
+                <p className="text-xs text-amber-600 mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  No bullets yet — each experience should have at least 3 bullet points tailored to the job description.
                 </p>
               )}
               <div className="space-y-2">
@@ -512,7 +533,8 @@ export default function ResumeEditor({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

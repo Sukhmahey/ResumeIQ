@@ -209,6 +209,7 @@ export function buildMultiSectorAssessmentPrompt(
   profile: UserProfile,
   jdAnalysis: JDAnalysisResult,
   jobDescription: string,
+  isTechJob = true,
 ): string {
   const profileText = formatProfileForPrompt(profile);
 
@@ -250,9 +251,14 @@ RULES — Multi-Sector Intelligence
 3. RECENCY
    Recent roles matter more. Very old short roles (e.g. 3 months, 8 years ago) should be excluded unless they prove a critical skill.
 
-4. MAXIMUM 3 "full" EXPERIENCES on the final resume
+${isTechJob ? `4. MAXIMUM 3 "full" EXPERIENCES on the final resume
    Pick the THREE best experiences for THIS JD by: proximity × keyword potential × recency.
-   Others: use "exclude" OR "one_line" (title + company + dates, ZERO bullets — employment gap filler only).
+   Others: use "exclude" OR "one_line" (still must have at least 3 bullets tailored to JD — all included experiences need bullets).` : `4. NON-TECH JOB — INCLUDE ALL NON-TECH EXPERIENCES
+   This is a NON-TECH role. Include ALL work experiences that are NOT purely tech/software roles.
+   - Any experience in retail, warehouse, logistics, food service, customer service, admin, labour, driving, healthcare, hospitality, construction, manufacturing, etc. should be includeMode "full".
+   - ONLY exclude experiences that are purely tech/IT/software (e.g. Software Developer, Web Developer, DevOps Engineer, Data Scientist, QA Engineer, IT Administrator).
+   - There is NO cap on the number of "full" experiences for non-tech jobs — include as many relevant ones as the candidate has.
+   - Even roles that seem unrelated to the specific JD should be included as "full" if they are non-tech, because they demonstrate general work ethic and transferable skills.`}
 
 5. TITLE REFRAMING (honest only)
    - tier1_synonym: same role, employer dialect (e.g. Warehouse Associate → Warehouse Operative)
@@ -299,7 +305,7 @@ Return ONLY valid JSON. Include ONE experiencePlan for EVERY work experience in 
   ]
 }
 
-Ensure at most 3 plans have includeMode "full". At least one "full" if any experience exists.`;
+${isTechJob ? `Ensure at most 3 plans have includeMode "full". At least one "full" if any experience exists.` : `NON-TECH JOB: Include ALL non-tech experiences as "full". Only exclude purely tech/software roles. There is NO cap on the number of "full" experiences.`}`;
 }
 
 /** Fallback if multi-sector AI call fails — newest 3 roles full detail, rest excluded */
@@ -351,6 +357,7 @@ export function buildResumeConstructionPrompt(
   jdAnalysis: JDAnalysisResult,
   jobDescription: string,
   multiSector: MultiSectorAssessment,
+  isTechJob = true,
 ): string {
   const profileText = formatProfileForPrompt(profile);
   const criticalKeywords = jdAnalysis.criticalCoverageSet.join(", ");
@@ -358,6 +365,24 @@ export function buildResumeConstructionPrompt(
   const preferredKeywords = jdAnalysis.keywords.preferred.join(", ");
   const softSkills = jdAnalysis.softSkills.join(", ");
   const actionVerbs = jdAnalysis.actionVerbs.join(", ");
+
+  const techNonTechRules = isTechJob
+    ? `
+JOB TYPE: TECH
+  - This is a TECH/IT/SOFTWARE role.
+  - Include projects and certifications from the profile — they are highly relevant.
+  - Focus on tech-related work experiences (software developer, engineer, IT, data, QA, DevOps, etc.).
+  - If the candidate has non-tech work experiences, include them only if they demonstrate transferable skills for the tech role.
+  - Include GitHub and portfolio links in contact info.`
+    : `
+JOB TYPE: NON-TECH
+  - This is a NON-TECH role (retail, warehouse, logistics, admin, customer service, etc.).
+  - Do NOT include projects section — output an empty array for projects: [].
+  - Do NOT include certifications section — output an empty array for certifications: [].
+  - For skills: only include skills relevant to the non-tech role (e.g. customer service, inventory management, forklift operation, team leadership, scheduling, cash handling, POS systems, safety compliance, etc.). Exclude purely tech skills like programming languages and frameworks.
+  - INCLUDE ALL non-tech work experiences from the profile. There is NO limit on the number of experiences for non-tech jobs.
+  - Only EXCLUDE purely tech/software roles (e.g. Software Developer, Web Developer, DevOps Engineer). All other roles (retail, warehouse, food service, labour, admin, customer service, driving, etc.) MUST be included with full bullets.
+  - Do NOT include GitHub or portfolio links — these are irrelevant for non-tech roles.`;
 
   return `You are an expert ATS resume writer. Your ONLY job is to construct an ATS-optimized resume from the candidate's profile, targeting the specific job. Do NOT score anything. Just write the best possible resume.
 
@@ -378,15 +403,20 @@ Action Verbs to use: ${actionVerbs}
 Culture Signals: ${jdAnalysis.cultureSignals.join(", ") || "None"}
 
 ═══════════════════════════════════════
+JOB TYPE CLASSIFICATION
+═══════════════════════════════════════
+${techNonTechRules}
+
+═══════════════════════════════════════
 MULTI-SECTOR TAILORING PLAN (you MUST follow this exactly)
 ═══════════════════════════════════════
 ${JSON.stringify(multiSector, null, 2)}
 
 Rules from the plan:
 - Include ONLY experiences with includeMode "full" or "one_line". NEVER include "exclude".
-- Maximum 3 experiences with full bullet sections. Order: most relevant/recency first.
+${isTechJob ? `- Maximum 3 experiences with full bullet sections. Order: most relevant/recency first.` : `- NON-TECH: Include ALL experiences marked as "full" in the plan — there is NO maximum limit.`}
 - For "full": use recommendedTitle (and parenthetical if tier is parenthetical). Rewrite ONLY bullets whose original text is in bulletsToKeep — translate to JD vocabulary and action verbs. Drop suppressed content.
-- For "one_line": output ONE entry with recommendedTitle, company, dates from plan, and bullets: [] (empty array). No bullets.
+- For "one_line": output entry with recommendedTitle, company, dates from plan, and at least 3 bullets tailored to the JD. Even secondary roles must have meaningful bullets.
 - If careerChangeOrTransition, follow summaryFramingNote in the professional summary.
 
 ═══════════════════════════════════════
@@ -434,20 +464,26 @@ SKILLS SECTION:
 
 WORK EXPERIENCE:
   - Follow the MULTI-SECTOR TAILORING PLAN above — do not include excluded roles
-  - "full" entries: 3–4 bullets each (most recent / highest keyword role can have 4–5). Translate duties per plan; use JD action verbs; at least 60% of bullets with a number
-  - "one_line" entries: bullets must be [] exactly
+  - EVERY included work experience MUST have AT LEAST 3 bullet points. No exceptions.
+  - "full" entries: 3–5 bullets each. Translate duties per plan; use JD action verbs; at least 60% of bullets with a number
+  - "one_line" entries: ALSO must have at least 3 bullets. Rewrite the role's responsibilities using JD keywords and action verbs. Even brief or older roles must have 3 meaningful bullets that resonate with the job description.
+  - ALL bullets must be tailored to the job description — use JD keywords, action verbs, and industry language. Every bullet should demonstrate relevance to the target role.
   - Use recommendedTitle from plan (not necessarily originalRole). Company and dates must match profile.
   - NEVER fabricate duties the candidate did not do. NEVER add Tier-3 title inflation.
   - Flag inferred quantities in reframingTransparency.inferredQuantifications
+${!isTechJob ? `  - NON-TECH JOB: Include ALL non-tech work experiences — there is NO limit. Only exclude purely tech/software development roles. Every retail, warehouse, food service, admin, labour, customer service, driving, hospitality, manufacturing, etc. role MUST be included with 3+ bullets.` : ""}
 
-PROJECTS:
+PROJECTS:${isTechJob ? `
   - Include ALL projects from the profile
   - Each project description MUST cover 3–4 key points aligned with JD keywords
   - Embed JD keywords naturally in descriptions
-  - List tech stack using exact JD phrasing where technology overlaps
+  - List tech stack using exact JD phrasing where technology overlaps` : `
+  - NON-TECH JOB: Output "projects": [] — do NOT include projects.`}
 
 EDUCATION & CERTIFICATIONS:
-  - Include ALL from the profile, unchanged
+  - Include ALL education from the profile, unchanged${isTechJob ? `
+  - Include ALL certifications from the profile, unchanged` : `
+  - NON-TECH JOB: Output "certifications": [] — do NOT include certifications.`}
 
 KEYWORD DISTRIBUTION:
   Each keyword from the critical coverage set should appear 2–3 times across different sections:
@@ -470,7 +506,7 @@ Return ONLY valid JSON. No markdown, no explanation.
         "startDate": "<YYYY-MM>",
         "endDate": "<YYYY-MM or empty if current>",
         "current": false,
-        "bullets": ["<3-5 for full mode; [] for one_line>"]
+        "bullets": ["<3-5 bullets — EVERY experience MUST have at least 3 bullets, tailored to JD>"]
       }
     ],
     "education": [
@@ -496,7 +532,7 @@ Return ONLY valid JSON. No markdown, no explanation.
 CRITICAL:
 - The summary MUST be 4 full sentences totaling 40-60 words. COUNT THEM. If under 40, rewrite.
 - NEVER invent companies, degrees, or new jobs not in the profile.
-- Every "full" experience must have 3+ bullets. "one_line" experiences must have bullets: [].
+- EVERY included work experience must have AT LEAST 3 bullet points. There are NO exceptions — not even for "one_line" mode. All bullets must resonate with the job description.
 - Every bullet must start with an action verb.
 - reframingTransparency must list every title change, bullet rewrite, suppression, exclusion, and any inferred metric.`;
 }
@@ -664,3 +700,124 @@ CRITICAL:
 - Each scoreTarget's items must sum to at least the gap value.
 - The "originalBullet" in any bulletPatch MUST exactly match a bullet from the resume.`;
 }
+
+// ─────────────────────────────────────────────
+// COVER LETTER GENERATION
+// ─────────────────────────────────────────────
+export function buildCoverLetterPrompt(
+  profile: UserProfile,
+  jobDescription: string,
+  jobTitle?: string,
+  company?: string,
+  isTechJob = true,
+  resumeContext?: {
+    summary: string;
+    skills: string[];
+    workExperience: { role: string; company: string; bullets: string[] }[];
+    projects: { name: string; description?: string }[];
+    certifications: { name: string; issuer: string }[];
+  },
+): string {
+  const profileText = formatProfileForPrompt(profile);
+
+  const resumeContentBlock = resumeContext
+    ? `
+═══════════════════════════════════════
+PROPOSED RESUME CONTENT (use ONLY this — these are the sections included in the resume)
+═══════════════════════════════════════
+Summary: ${resumeContext.summary}
+
+Skills: ${resumeContext.skills.length > 0 ? resumeContext.skills.join(", ") : "Not included"}
+
+Work Experience:
+${resumeContext.workExperience.length > 0 ? resumeContext.workExperience.map((w) => `  ${w.role} at ${w.company}\n${w.bullets.map((b) => `    - ${b}`).join("\n")}`).join("\n\n") : "  None included"}
+
+Projects:
+${resumeContext.projects.length > 0 ? resumeContext.projects.map((p) => `  ${p.name}${p.description ? `: ${p.description}` : ""}`).join("\n") : "  Not included"}
+
+Certifications:
+${resumeContext.certifications.length > 0 ? resumeContext.certifications.map((c) => `  ${c.name} — ${c.issuer}`).join("\n") : "  Not included"}
+
+IMPORTANT: The cover letter must ONLY reference experiences, skills, projects, and certifications listed above. If a section says "Not included", do NOT mention it at all.`
+    : "";
+
+  const linkRules = isTechJob
+    ? "  - For tech roles, you may reference the candidate's GitHub or portfolio if relevant"
+    : "  - This is a NON-TECH role. Do NOT mention GitHub, portfolio, website links, or technical projects. Focus only on relevant work experience and transferable skills.";
+
+  return `You are an expert career coach and professional cover letter writer. Write a polished, human-readable cover letter tailored to this specific job.
+
+═══════════════════════════════════════
+CANDIDATE PROFILE (background reference)
+═══════════════════════════════════════
+${profileText}
+${resumeContentBlock}
+
+═══════════════════════════════════════
+JOB DESCRIPTION
+═══════════════════════════════════════
+${jobDescription}
+
+${jobTitle ? `Job Title: ${jobTitle}` : ""}
+${company ? `Company: ${company}` : ""}
+
+═══════════════════════════════════════
+COVER LETTER RULES
+═══════════════════════════════════════
+
+STRUCTURE (4 paragraphs, 250-400 words total):
+
+PARAGRAPH 1 — OPENING (2-3 sentences):
+  - State the exact position being applied for${company ? ` at ${company}` : ""}
+  - Lead with a compelling hook — a specific achievement, passion statement, or industry insight
+  - Show genuine enthusiasm for the role without being generic
+
+PARAGRAPH 2 — RELEVANT EXPERIENCE (4-5 sentences):
+  - Highlight 2-3 most relevant experiences from the PROPOSED RESUME that directly match the JD
+  - Include specific achievements with metrics/numbers where available
+  - Use industry-specific language from the job description naturally
+  - Connect past accomplishments to what the role requires
+  - ONLY reference work experiences that are included in the proposed resume
+
+PARAGRAPH 3 — SKILLS & VALUE PROPOSITION (3-4 sentences):
+  - Bridge the candidate's skills to the company's needs
+  - Reference specific requirements from the JD and show how the candidate meets them
+${isTechJob ? "  - Mention relevant technical skills, certifications, or tools if they are included in the resume" : "  - Focus on transferable skills like communication, teamwork, leadership, customer service, problem-solving"}
+  - Demonstrate understanding of the role's challenges and how the candidate can solve them
+
+PARAGRAPH 4 — CLOSING (2-3 sentences):
+  - Express enthusiasm for contributing to the team/company
+  - Include a clear call to action (interview request)
+  - Professional sign-off
+
+TONE & STYLE:
+  - Professional but conversational — not robotic or overly formal
+  - Confident without arrogance
+  - Simple, clear sentences — avoid jargon-heavy or convoluted phrasing
+  - Active voice throughout
+  - NO clichés: avoid "I am writing to express my interest", "passionate team player", "hit the ground running"
+  - Sound like a real human wrote it, not AI
+  - Match the formality level of the job posting
+${linkRules}
+
+FORMATTING:
+  - Do NOT include date, addresses, or "Dear Hiring Manager" — just the body paragraphs
+  - Separate paragraphs with a blank line
+  - End with: "Sincerely,\\n${profile.fullName}"
+
+═══════════════════════════════════════
+OUTPUT FORMAT
+═══════════════════════════════════════
+Return ONLY valid JSON:
+{
+  "coverLetter": "<the full cover letter text with \\n for line breaks>"
+}
+
+CRITICAL:
+- 250-400 words (industry standard). COUNT THEM.
+- NEVER fabricate experiences, skills, or achievements not in the profile or proposed resume.
+- ONLY mention what is actually included in the proposed resume — if projects/certifications/skills are excluded, do NOT reference them.
+- Every claim must be supported by the candidate's actual background.
+- Make it compelling enough that a hiring manager reads it fully.`;
+}
+

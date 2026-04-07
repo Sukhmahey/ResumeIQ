@@ -83,6 +83,7 @@ export async function POST(req: NextRequest) {
 
     const body: {
       jobDescription: string;
+      isTechJob?: boolean;
       proposedResume?: ProposedResume;
       currentScores?: {
         overall: number;
@@ -98,6 +99,7 @@ export async function POST(req: NextRequest) {
     } = await req.json();
 
     const { jobDescription, proposedResume: editedResume, currentScores } = body;
+    const isTechJob = body.isTechJob ?? true;
 
     if (!jobDescription?.trim()) {
       return NextResponse.json(
@@ -206,7 +208,7 @@ export async function POST(req: NextRequest) {
       try {
         const sectorRaw = await callGroq(
           systemMsg,
-          buildMultiSectorAssessmentPrompt(profile, jdAnalysis, jobDescription),
+          buildMultiSectorAssessmentPrompt(profile, jdAnalysis, jobDescription, isTechJob),
           8192,
         );
         sectorAssessment = JSON.parse(sectorRaw) as MultiSectorAssessment;
@@ -232,6 +234,7 @@ export async function POST(req: NextRequest) {
           jdAnalysis,
           jobDescription,
           sectorAssessment,
+          isTechJob,
         ),
       );
       const resumeResult = JSON.parse(resumeRaw) as {

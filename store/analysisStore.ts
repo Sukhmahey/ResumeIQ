@@ -161,10 +161,13 @@ interface AnalysisStore {
   addedSkills: string[];
   improvedBullets: string[];
 
+  isTechJob: boolean;
   includeSkills: boolean;
   includeProjects: boolean;
   includeCertifications: boolean;
+  excludedExperiences: Set<number>;
 
+  setIsTechJob: (v: boolean) => void;
   setJobDescription: (jd: string) => void;
   setJobMeta: (meta: { jobTitle: string; company: string; applyUrl: string; source: string }) => void;
   setResult: (result: AnalysisResult) => void;
@@ -179,6 +182,7 @@ interface AnalysisStore {
   setIncludeSkills: (v: boolean) => void;
   setIncludeProjects: (v: boolean) => void;
   setIncludeCertifications: (v: boolean) => void;
+  toggleExperience: (index: number) => void;
   reset: () => void;
 }
 
@@ -210,10 +214,13 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
   addedSkills: [] as string[],
   improvedBullets: [] as string[],
 
+  isTechJob: true,
   includeSkills: true,
   includeProjects: true,
   includeCertifications: true,
+  excludedExperiences: new Set<number>(),
 
+  setIsTechJob: (v) => set({ isTechJob: v }),
   setJobDescription: (jd) => set({ jobDescription: jd }),
   setJobMeta: (meta) => set(meta),
 
@@ -344,6 +351,13 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
   setIncludeSkills: (v) => set({ includeSkills: v }),
   setIncludeProjects: (v) => set({ includeProjects: v }),
   setIncludeCertifications: (v) => set({ includeCertifications: v }),
+  toggleExperience: (index) => {
+    const prev = get().excludedExperiences;
+    const next = new Set(prev);
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    set({ excludedExperiences: next });
+  },
 
   reset: () =>
     set({
@@ -375,5 +389,6 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       includeSkills: true,
       includeProjects: true,
       includeCertifications: true,
+      excludedExperiences: new Set<number>(),
     }),
 }));

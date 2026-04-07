@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import { ProposedResume } from "@/types/analysis";
 import { ResumePersonalInfo } from "@/types/profile";
-import { formatDateRange } from "./format";
+import { formatDateRange, formatEducationDegreeLine } from "./format";
 
 const MARGIN = 19.05; // 0.75in
 const PAGE_WIDTH = 210;
@@ -21,6 +21,8 @@ export interface PdfSectionOptions {
   includeSkills?: boolean;
   includeProjects?: boolean;
   includeCertifications?: boolean;
+  excludedExperiences?: Set<number>;
+  isTechJob?: boolean;
 }
 
 function buildPdfDoc(
@@ -28,7 +30,7 @@ function buildPdfDoc(
   profile: ResumePersonalInfo,
   options: PdfSectionOptions = {},
 ): jsPDF {
-  const { includeSkills = true, includeProjects = true, includeCertifications = true } = options;
+  const { includeSkills = true, includeProjects = true, includeCertifications = true, excludedExperiences, isTechJob = true } = options;
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   let y = MARGIN;
 
@@ -68,6 +70,49 @@ function buildPdfDoc(
     return wrapText(doc, text, textWidth).length * LINE_HEIGHT;
   }
 
+  /** Left text wraps within (content width − right column). Right text only on first line. */
+  function renderLeftWithRightDate(
+    leftText: string,
+    rightText: string,
+    leftFont: "bold" | "normal",
+    lineStep = 5,
+    rightStyle?: { fontSize: number; r: number; g: number; b: number },
+  ) {
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(10);
+    doc.setFont("helvetica", leftFont);
+    let rightCol = 0;
+    if (rightText.trim()) {
+      const rs = rightStyle?.fontSize ?? 10;
+      doc.setFontSize(rs);
+      doc.setFont("helvetica", "normal");
+      rightCol = Math.min(doc.getTextWidth(rightText) + 4, CONTENT_WIDTH * 0.42);
+      doc.setFontSize(10);
+      doc.setFont("helvetica", leftFont);
+    }
+    const maxLeftW = CONTENT_WIDTH - rightCol;
+    const lines = wrapText(doc, leftText, maxLeftW);
+    lines.forEach((line, idx) => {
+      ensureSpace(lineStep);
+      doc.setTextColor(0, 0, 0);
+      doc.setFontSize(10);
+      doc.setFont("helvetica", leftFont);
+      doc.text(line, MARGIN, y);
+      if (idx === 0 && rightText.trim()) {
+        doc.setFont("helvetica", "normal");
+        const rs = rightStyle?.fontSize ?? 10;
+        doc.setFontSize(rs);
+        if (rightStyle) {
+          doc.setTextColor(rightStyle.r, rightStyle.g, rightStyle.b);
+        }
+        doc.text(rightText, PAGE_WIDTH - MARGIN, y, { align: "right" });
+        doc.setTextColor(0, 0, 0);
+        doc.setFontSize(10);
+      }
+      y += lineStep;
+    });
+  }
+
   // ── Header ──
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
@@ -84,8 +129,8 @@ function buildPdfDoc(
     .join(", ");
   if (location) contactParts.push(location);
   if (profile.linkedin) contactParts.push(profile.linkedin);
-  if (profile.github) contactParts.push(profile.github);
-  if (profile.portfolio) contactParts.push(profile.portfolio);
+  if (isTechJob && profile.github) contactParts.push(profile.github);
+  if (isTechJob && profile.portfolio) contactParts.push(profile.portfolio);
 
   if (contactParts.length > 0) {
     const contactLine = contactParts.join("  |  ");
@@ -119,39 +164,23 @@ function buildPdfDoc(
   }
 
   // ── Work Experience ──
-  if (resume.workExperience.length > 0) {
+  const visibleExperiences = resume.workExperience.filter((_, i) => !excludedExperiences?.has(i));
+  if (visibleExperiences.length > 0) {
     drawSectionHeader("Work Experience");
 
-    resume.workExperience.forEach((w) => {
+    visibleExperiences.forEach((w) => {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
-      const headerHeight = 10;
+      const dateStr = formatDateRange(w.startDate, w.endDate, w.current);
+      const dateCol = Math.min(doc.getTextWidth(dateStr) + 4, CONTENT_WIDTH * 0.42);
+      doc.setFont("helvetica", "bold");
+      const roleLines = wrapText(doc, w.role, CONTENT_WIDTH - dateCol);
+      const headerHeight = Math.max(10, roleLines.length * 5);
       const firstBulletH =
         w.bullets.length > 0 ? estimateBulletHeight(w.bullets[0]) : 0;
       ensureSpace(headerHeight + firstBulletH);
 
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-
-      const dateStr = formatDateRange(w.startDate, w.endDate, w.current);
-      const dateWidth = doc.getTextWidth(dateStr) + 2;
-      const roleLines = wrapText(doc, w.role, CONTENT_WIDTH - dateWidth);
-      doc.text(roleLines[0], MARGIN, y);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.text(dateStr, PAGE_WIDTH - MARGIN, y, { align: "right" });
-      y += 5;
-
-      if (roleLines.length > 1) {
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(10);
-        for (let i = 1; i < roleLines.length; i++) {
-          ensureSpace(5);
-          doc.text(roleLines[i], MARGIN, y);
-          y += 5;
-        }
-      }
+      renderLeftWithRightDate(w.role, dateStr, "bold", 5);
 
       doc.setFont("helvetica", "italic");
       doc.setFontSize(10);
@@ -159,8 +188,12 @@ function buildPdfDoc(
       const companyLine = wLocation
         ? `${w.company}, ${wLocation}`
         : w.company;
-      doc.text(companyLine, MARGIN, y);
-      y += 5;
+      const companyLines = wrapText(doc, companyLine, CONTENT_WIDTH);
+      companyLines.forEach((line) => {
+        ensureSpace(5);
+        doc.text(line, MARGIN, y);
+        y += 5;
+      });
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
@@ -183,29 +216,38 @@ function buildPdfDoc(
     drawSectionHeader("Education");
 
     resume.education.forEach((e) => {
-      const entryHeight = 10 + (e.gpa?.trim() ? 5 : 0);
-      ensureSpace(entryHeight);
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.text(`${e.degree} in ${e.field}`, MARGIN, y);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
       const eduDateStr =
         e.startDate || e.endDate
           ? formatDateRange(e.startDate ?? "", e.endDate, false)
           : e.graduationYear;
-      doc.text(eduDateStr, PAGE_WIDTH - MARGIN, y, { align: "right" });
-      y += 5;
-
-      doc.setFont("helvetica", "italic");
+      const degreeLine = formatEducationDegreeLine(e.degree, e.field);
+      doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
+      const dateCol = Math.min(doc.getTextWidth(eduDateStr) + 4, CONTENT_WIDTH * 0.42);
+      const degreeLines = wrapText(doc, degreeLine, CONTENT_WIDTH - dateCol);
       const eduLocation = [e.city, e.country].filter(Boolean).join(", ");
       const institutionLine = eduLocation
         ? `${e.institution}, ${eduLocation}`
         : e.institution;
-      doc.text(institutionLine, MARGIN, y);
-      y += 5;
+      doc.setFont("helvetica", "italic");
+      const instLines = wrapText(doc, institutionLine, CONTENT_WIDTH);
+      doc.setFont("helvetica", "bold");
+      const entryHeight =
+        degreeLines.length * 5 +
+        instLines.length * 5 +
+        (e.gpa?.trim() ? 5 : 0) +
+        1;
+      ensureSpace(entryHeight);
+
+      renderLeftWithRightDate(degreeLine, eduDateStr, "bold", 5);
+
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(10);
+      instLines.forEach((line) => {
+        ensureSpace(5);
+        doc.text(line, MARGIN, y);
+        y += 5;
+      });
 
       if (e.gpa?.trim()) {
         doc.setFont("helvetica", "normal");
@@ -222,10 +264,28 @@ function buildPdfDoc(
     drawSectionHeader("Projects");
 
     resume.projects.forEach((p) => {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
       const bullets = p.bullets ?? [];
-      const headerHeight = 5;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      const urlReserve = p.url
+        ? Math.min(
+            (() => {
+              doc.setFontSize(9);
+              doc.setFont("helvetica", "normal");
+              const w = doc.getTextWidth(p.url) + 4;
+              doc.setFontSize(10);
+              doc.setFont("helvetica", "bold");
+              return w;
+            })(),
+            CONTENT_WIDTH * 0.42,
+          )
+        : 0;
+      const nameLineCount = wrapText(
+        doc,
+        p.name,
+        CONTENT_WIDTH - urlReserve,
+      ).length;
+      const headerHeight = nameLineCount * 5;
       const descHeight = p.description
         ? wrapText(doc, p.description, CONTENT_WIDTH).length * LINE_HEIGHT
         : 0;
@@ -233,18 +293,16 @@ function buildPdfDoc(
         bullets.length > 0 ? estimateBulletHeight(bullets[0]) : 0;
       ensureSpace(headerHeight + descHeight + firstBulletH);
 
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.text(p.name, MARGIN, y);
-
       if (p.url) {
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
-        doc.setTextColor(80, 80, 200);
-        doc.text(p.url, PAGE_WIDTH - MARGIN, y, { align: "right" });
-        doc.setTextColor(0, 0, 0);
+        renderLeftWithRightDate(p.name, p.url, "bold", 5, {
+          fontSize: 9,
+          r: 80,
+          g: 80,
+          b: 200,
+        });
+      } else {
+        renderLeftWithRightDate(p.name, "", "bold", 5);
       }
-      y += 5;
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
@@ -261,12 +319,12 @@ function buildPdfDoc(
     drawSectionHeader("Certifications");
 
     resume.certifications.forEach((c) => {
-      ensureSpace(LINE_HEIGHT + 1);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.text(`${BULLET_CHAR} ${c.name} — ${c.issuer}`, MARGIN, y);
-      doc.text(c.year, PAGE_WIDTH - MARGIN, y, { align: "right" });
-      y += LINE_HEIGHT + 1;
+      renderLeftWithRightDate(
+        `${BULLET_CHAR} ${c.name} — ${c.issuer}`,
+        c.year,
+        "normal",
+        LINE_HEIGHT + 1,
+      );
     });
   }
 
@@ -290,4 +348,88 @@ export function generateResumePdfBlob(
 ): Blob {
   const doc = buildPdfDoc(resume, profile, options);
   return doc.output("blob");
+}
+
+// ─────────────────────────────────────────────
+// Cover Letter PDF
+// ─────────────────────────────────────────────
+
+function buildCoverLetterDoc(coverLetter: string, fullName: string): jsPDF {
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  renderCoverLetterPages(doc, coverLetter, fullName);
+  return doc;
+}
+
+function renderCoverLetterPages(doc: jsPDF, coverLetter: string, fullName: string) {
+  let y = MARGIN + 10;
+
+  const paragraphs = coverLetter.split(/\n\s*\n/).filter((p) => p.trim());
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+
+  for (const paragraph of paragraphs) {
+    const lines = paragraph
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    for (const line of lines) {
+      const isSignoff = line === "Sincerely," || line === fullName;
+
+      if (isSignoff && line === "Sincerely,") {
+        y += 8;
+      }
+      if (isSignoff) {
+        doc.setFont("helvetica", line === fullName ? "bold" : "normal");
+      }
+
+      const wrapped = wrapText(doc, line, CONTENT_WIDTH);
+      for (const wl of wrapped) {
+        if (y + LINE_HEIGHT + 2 > BOTTOM_MARGIN) {
+          doc.addPage();
+          y = MARGIN;
+        }
+        doc.text(wl, MARGIN, y);
+        y += LINE_HEIGHT + 1;
+      }
+
+      if (isSignoff) {
+        doc.setFont("helvetica", "normal");
+      }
+    }
+
+    y += 4;
+  }
+}
+
+export function generateCoverLetterPdf(coverLetter: string, fullName: string) {
+  const doc = buildCoverLetterDoc(coverLetter, fullName);
+  doc.save(`${fullName.replace(/\s+/g, "_")}_Cover_Letter.pdf`);
+}
+
+export function generateCoverLetterPdfBlob(
+  coverLetter: string,
+  fullName: string,
+): Blob {
+  const doc = buildCoverLetterDoc(coverLetter, fullName);
+  return doc.output("blob");
+}
+
+export function generateMergedPdf(
+  resume: ProposedResume,
+  profile: ResumePersonalInfo,
+  coverLetter: string,
+  resumeOptions?: PdfSectionOptions,
+) {
+  const doc = buildPdfDoc(resume, profile, resumeOptions);
+  renderCoverLetterInto(doc, coverLetter, profile.fullName);
+  doc.save(
+    `${profile.fullName.replace(/\s+/g, "_")}_Resume_and_Cover_Letter.pdf`,
+  );
+}
+
+function renderCoverLetterInto(doc: jsPDF, coverLetter: string, fullName: string) {
+  doc.addPage();
+  renderCoverLetterPages(doc, coverLetter, fullName);
 }

@@ -21,3 +21,19 @@ export function formatDateRange(
   const end = formatMonthDate(endDate ?? "");
   return end ? `${start} — ${end}` : start;
 }
+
+/**
+ * Builds one line for education headers when degree and field are separate DB fields
+ * but the degree text already includes "in {field}" (avoids "B.Tech in CSE in CSE").
+ */
+export function formatEducationDegreeLine(degree: string, field: string): string {
+  const d = degree.trim();
+  const f = field.trim();
+  if (!f) return d;
+  const dL = d.toLowerCase();
+  const fL = f.toLowerCase();
+  if (dL === fL) return d;
+  if (dL.endsWith(fL)) return d;
+  if (dL.includes(` in ${fL}`)) return d;
+  return `${d} in ${f}`;
+}

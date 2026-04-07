@@ -1,6 +1,6 @@
 import { ProposedResume } from "@/types/analysis";
 import { UserProfile } from "@/types/profile";
-import { formatDateRange } from "@/lib/format";
+import { formatDateRange, formatEducationDegreeLine } from "@/lib/format";
 
 export default function ResumePreview({
   resume,
@@ -128,9 +128,12 @@ export default function ResumePreview({
           </h3>
           <div className="space-y-2">
             {resume.education.map((e, i) => (
-              <div key={i} className="flex justify-between items-baseline gap-2">
-                <span>
-                  <span className="font-medium">{e.degree}</span> in {e.field} —{" "}
+              <div key={i} className="flex justify-between items-baseline gap-3">
+                <span className="min-w-0 flex-1 pr-2 break-words">
+                  <span className="font-medium">
+                    {formatEducationDegreeLine(e.degree, e.field)}
+                  </span>
+                  {" — "}
                   {e.institution}
                   {(e.city || e.country) && (
                     <span className="text-gray-400 font-normal text-xs ml-1">
@@ -143,7 +146,7 @@ export default function ResumePreview({
                     </span>
                   ) : null}
                 </span>
-                <span className="text-gray-400 text-xs shrink-0 ml-2">
+                <span className="text-gray-400 text-xs shrink-0 text-right tabular-nums">
                   {e.startDate || e.endDate
                     ? formatDateRange(e.startDate ?? "", e.endDate, false)
                     : e.graduationYear}

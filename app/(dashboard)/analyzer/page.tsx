@@ -11,6 +11,7 @@ import ResumeEditor from "./_components/ResumeEditor";
 import KnockoutPanel from "./_components/KnockoutPanel";
 import GapAnalysisPanel from "./_components/GapAnalysisPanel";
 import PdfPreviewModal from "./_components/PdfPreviewModal";
+import CoverLetterModal from "./_components/CoverLetterModal";
 import ScoreTargetsPanel from "./_components/ScoreTargetsPanel";
 import TailoringTransparencyPanel from "./_components/TailoringTransparencyPanel";
 import { generateResumePdf } from "@/lib/pdf";
@@ -18,6 +19,7 @@ import { generateResumePdf } from "@/lib/pdf";
 export default function AnalyzerPage() {
   const [jd, setJd] = useState("");
   const [showPreview, setShowPreview] = useState(false);
+  const [showCoverLetter, setShowCoverLetter] = useState(false);
   const profile = useProfileStore((s) => s.profile);
   const autoTriggered = useRef(false);
 
@@ -54,12 +56,16 @@ export default function AnalyzerPage() {
     initEditableProfile,
     applySuggestion,
     applyScoreTargetItem,
+    isTechJob,
     includeSkills,
     includeProjects,
     includeCertifications,
+    excludedExperiences,
+    setIsTechJob,
     setIncludeSkills,
     setIncludeProjects,
     setIncludeCertifications,
+    toggleExperience,
     reset,
   } = useAnalysisStore();
 
@@ -76,6 +82,7 @@ export default function AnalyzerPage() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 jobDescription: storeJd,
+                isTechJob,
                 jobTitle,
                 company,
                 applyUrl: jobApplyUrl,
@@ -122,6 +129,7 @@ export default function AnalyzerPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           jobDescription: jd,
+          isTechJob,
           jobTitle: jobTitle || undefined,
           company: company || undefined,
           applyUrl: jobApplyUrl || undefined,
@@ -136,6 +144,10 @@ export default function AnalyzerPage() {
 
       const data = await res.json();
       setResult(data);
+      if (!isTechJob) {
+        setIncludeProjects(false);
+        setIncludeCertifications(false);
+      }
       if (profile) {
         initEditableProfile({
           fullName: profile.fullName ?? "",
@@ -195,7 +207,7 @@ export default function AnalyzerPage() {
 
   const handleDownload = () => {
     if (!proposedResume || !editableProfile) return;
-    generateResumePdf(proposedResume, editableProfile, { includeSkills, includeProjects, includeCertifications });
+    generateResumePdf(proposedResume, editableProfile, { includeSkills, includeProjects, includeCertifications, excludedExperiences, isTechJob });
   };
 
   const hasResult = proposedResume && scores && editableProfile;
@@ -245,7 +257,31 @@ export default function AnalyzerPage() {
           className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300 placeholder:text-slate-400 bg-white shadow-sm transition-colors"
           placeholder="Paste the full job description here..."
         />
-        <div className="flex justify-end mt-3">
+        <div className="flex items-center justify-between mt-3">
+          <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => setIsTechJob(true)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                isTechJob
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Tech Job
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTechJob(false)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                !isTechJob
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Non-Tech Job
+            </button>
+          </div>
           <button
             onClick={handleAnalyze}
             disabled={isLoading || !jd.trim()}
@@ -400,6 +436,15 @@ export default function AnalyzerPage() {
                   {isLoading ? "Re-analyzing..." : "Re-analyze"}
                 </button>
                 <button
+                  onClick={() => setShowCoverLetter(true)}
+                  className="px-3 sm:px-4 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-xs sm:text-sm font-medium text-emerald-700 hover:bg-emerald-100 hover:border-emerald-300 transition-colors flex items-center gap-1.5 shadow-sm"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                  Cover Letter
+                </button>
+                <button
                   onClick={() => setShowPreview(true)}
                   className="px-3 sm:px-4 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-xs sm:text-sm font-medium text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-colors flex items-center gap-1.5 shadow-sm"
                 >
@@ -458,9 +503,11 @@ export default function AnalyzerPage() {
               includeSkills={includeSkills}
               includeProjects={includeProjects}
               includeCertifications={includeCertifications}
+              excludedExperiences={excludedExperiences}
               onToggleSkills={setIncludeSkills}
               onToggleProjects={setIncludeProjects}
               onToggleCertifications={setIncludeCertifications}
+              onToggleExperience={toggleExperience}
             />
           </div>
         </div>
@@ -472,7 +519,21 @@ export default function AnalyzerPage() {
           resume={proposedResume}
           profile={editableProfile}
           onClose={() => setShowPreview(false)}
-          sectionOptions={{ includeSkills, includeProjects, includeCertifications }}
+          sectionOptions={{ includeSkills, includeProjects, includeCertifications, excludedExperiences, isTechJob }}
+        />
+      )}
+
+      {/* Cover Letter Modal */}
+      {showCoverLetter && proposedResume && editableProfile && (
+        <CoverLetterModal
+          resume={proposedResume}
+          profile={editableProfile}
+          jobDescription={jd || storeJd}
+          jobTitle={jobTitle || undefined}
+          company={company || undefined}
+          isTechJob={isTechJob}
+          sectionOptions={{ includeSkills, includeProjects, includeCertifications, excludedExperiences, isTechJob }}
+          onClose={() => setShowCoverLetter(false)}
         />
       )}
     </div>

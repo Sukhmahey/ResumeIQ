@@ -2,6 +2,12 @@ import jsPDF from "jspdf";
 import { ProposedResume } from "@/types/analysis";
 import { ResumePersonalInfo } from "@/types/profile";
 import { formatDateRange, formatEducationDegreeLine } from "./format";
+import {
+  buildApplicationDownloadStem,
+  type ApplicationFileNameContext,
+} from "./applicationPdfFilename";
+
+export type { ApplicationFileNameContext };
 
 const MARGIN = 19.05; // 0.75in
 const PAGE_WIDTH = 210;
@@ -23,6 +29,8 @@ export interface PdfSectionOptions {
   includeCertifications?: boolean;
   excludedExperiences?: Set<number>;
   isTechJob?: boolean;
+  /** Used for download filenames: Name_CompanyAbbr_RoleAbbr_*.pdf */
+  fileNameContext?: ApplicationFileNameContext;
 }
 
 function buildPdfDoc(
@@ -30,7 +38,7 @@ function buildPdfDoc(
   profile: ResumePersonalInfo,
   options: PdfSectionOptions = {},
 ): jsPDF {
-  const { includeSkills = true, includeProjects = true, includeCertifications = true, excludedExperiences, isTechJob = true } = options;
+  const { includeSkills = true, includeProjects = true, includeCertifications = true, excludedExperiences, isTechJob = false } = options;
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   let y = MARGIN;
 
@@ -337,8 +345,11 @@ export function generateResumePdf(
   options?: PdfSectionOptions,
 ) {
   const doc = buildPdfDoc(resume, profile, options);
-  const fileName = `${profile.fullName.replace(/\s+/g, "_")}_Resume.pdf`;
-  doc.save(fileName);
+  const stem = buildApplicationDownloadStem(
+    profile.fullName,
+    options?.fileNameContext,
+  );
+  doc.save(`${stem}_Resume.pdf`);
 }
 
 export function generateResumePdfBlob(
@@ -403,9 +414,14 @@ function renderCoverLetterPages(doc: jsPDF, coverLetter: string, fullName: strin
   }
 }
 
-export function generateCoverLetterPdf(coverLetter: string, fullName: string) {
+export function generateCoverLetterPdf(
+  coverLetter: string,
+  fullName: string,
+  fileNameContext?: ApplicationFileNameContext,
+) {
   const doc = buildCoverLetterDoc(coverLetter, fullName);
-  doc.save(`${fullName.replace(/\s+/g, "_")}_Cover_Letter.pdf`);
+  const stem = buildApplicationDownloadStem(fullName, fileNameContext);
+  doc.save(`${stem}_CoverLetter.pdf`);
 }
 
 export function generateCoverLetterPdfBlob(
@@ -424,9 +440,11 @@ export function generateMergedPdf(
 ) {
   const doc = buildPdfDoc(resume, profile, resumeOptions);
   renderCoverLetterInto(doc, coverLetter, profile.fullName);
-  doc.save(
-    `${profile.fullName.replace(/\s+/g, "_")}_Resume_and_Cover_Letter.pdf`,
+  const stem = buildApplicationDownloadStem(
+    profile.fullName,
+    resumeOptions?.fileNameContext,
   );
+  doc.save(`${stem}_ResumeCover.pdf`);
 }
 
 function renderCoverLetterInto(doc: jsPDF, coverLetter: string, fullName: string) {

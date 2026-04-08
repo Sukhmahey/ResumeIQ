@@ -185,6 +185,7 @@ Return ONLY valid JSON. No markdown, no explanation.
 
 {
   "jobTitle": "exact job title from JD",
+  "companyName": "hiring company or organization name from the posting (header, About, or employer line), or empty string if not stated",
   "seniorityLevel": "junior|mid|senior|lead|principal",
   "industry": "industry or domain",
   "keywords": {
@@ -481,9 +482,8 @@ PROJECTS:${isTechJob ? `
   - NON-TECH JOB: Output "projects": [] — do NOT include projects.`}
 
 EDUCATION & CERTIFICATIONS:
-  - Include ALL education from the profile, unchanged${isTechJob ? `
-  - Include ALL certifications from the profile, unchanged` : `
-  - NON-TECH JOB: Output "certifications": [] — do NOT include certifications.`}
+  - EDUCATION (NON-NEGOTIABLE): The "education" array MUST list EVERY education entry from the candidate profile above — same count, same order. Do NOT omit any degree, diploma, certificate program, or school because it seems unrelated to the job. Copy institution, degree, field, dates, graduation year, GPA, city, and country from the profile. Missing a profile education entry is invalid output.
+  ${isTechJob ? `- Include ALL certifications from the profile, unchanged` : `- NON-TECH JOB: Output "certifications": [] — do NOT include certifications.`}
 
 KEYWORD DISTRIBUTION:
   Each keyword from the critical coverage set should appear 2–3 times across different sections:
@@ -532,6 +532,7 @@ Return ONLY valid JSON. No markdown, no explanation.
 CRITICAL:
 - The summary MUST be 4 full sentences totaling 40-60 words. COUNT THEM. If under 40, rewrite.
 - NEVER invent companies, degrees, or new jobs not in the profile.
+- education[] MUST have exactly as many entries as the profile's education section — never fewer. Never drop education for JD fit.
 - EVERY included work experience must have AT LEAST 3 bullet points. There are NO exceptions — not even for "one_line" mode. All bullets must resonate with the job description.
 - Every bullet must start with an action verb.
 - reframingTransparency must list every title change, bullet rewrite, suppression, exclusion, and any inferred metric.`;
@@ -660,6 +661,7 @@ Patch shapes:
   "improve_bullet" / "add_keyword": { "field": "workBullet", "bulletPatch": { "company": "exact company", "originalBullet": "exact text from resume", "improvedBullet": "rewritten" } }
 
 FORBIDDEN: add_experience, add_education, add_project, add_certification in suggestions.
+FORBIDDEN: Any suggestion that removes, omits, or tells the candidate to delete education that exists in their profile. Education from the profile must remain on the resume.
 
 ═══════════════════════════════════════
 SCORE TARGET ROADMAPS — FAKE/ASPIRATIONAL ALLOWED
@@ -693,6 +695,7 @@ OUTPUT FORMAT (strict JSON — do NOT include proposedResume)
 
 CRITICAL:
 - Do NOT include "proposedResume" — handled separately.
+- The resume is expected to include every education entry from the candidate profile. Do not penalize "extra" or seemingly unrelated education; do not suggest removing education.
 - Score ALL ${proposedResume.workExperience.length} work experience entries.
 - matchedKeywords must list EVERY keyword found ANYWHERE in the resume.
 - overall MUST equal the weighted formula result.

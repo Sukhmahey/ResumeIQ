@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const DASHBOARD_PREFIXES = ["/profile", "/job-search", "/analyzer"];
+const DASHBOARD_PREFIXES = ["/profile", "/job-search", "/analyzer", "/history"];
 const AUTH_PREFIXES = ["/login", "/register"];
 
 function hasSessionToken(req: NextRequest): boolean {

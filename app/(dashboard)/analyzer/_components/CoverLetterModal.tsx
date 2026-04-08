@@ -18,6 +18,7 @@ export default function CoverLetterModal({
   isTechJob,
   sectionOptions,
   onClose,
+  onMergedPdfDownloaded,
 }: {
   resume: ProposedResume;
   profile: ResumePersonalInfo;
@@ -27,6 +28,8 @@ export default function CoverLetterModal({
   isTechJob: boolean;
   sectionOptions?: PdfSectionOptions;
   onClose: () => void;
+  /** Called after the user saves the merged resume + cover PDF. */
+  onMergedPdfDownloaded?: (coverLetter: string) => void;
 }) {
   const [coverLetter, setCoverLetter] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -93,12 +96,16 @@ export default function CoverLetterModal({
 
   const handleDownloadCoverLetter = () => {
     if (!coverLetter.trim()) return;
-    generateCoverLetterPdf(coverLetter, profile.fullName);
+    generateCoverLetterPdf(coverLetter, profile.fullName, {
+      company,
+      jobTitle,
+    });
   };
 
   const handleMergeDownload = () => {
     if (!coverLetter.trim()) return;
     generateMergedPdf(resume, profile, coverLetter, sectionOptions);
+    onMergedPdfDownloaded?.(coverLetter);
   };
 
   const wordCount = coverLetter

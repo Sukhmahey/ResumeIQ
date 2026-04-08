@@ -14,7 +14,26 @@ import PdfPreviewModal from "./_components/PdfPreviewModal";
 import CoverLetterModal from "./_components/CoverLetterModal";
 import ScoreTargetsPanel from "./_components/ScoreTargetsPanel";
 import TailoringTransparencyPanel from "./_components/TailoringTransparencyPanel";
+import {
+  recordApplicationDownload,
+  pdfSectionOptionsToStored,
+} from "@/lib/applicationHistory";
 import { generateResumePdf } from "@/lib/pdf";
+
+function formatAnalyzeApiError(data: {
+  error?: string;
+  details?: string;
+}): string {
+  const base = data.error || "Analysis failed";
+  if (typeof data.details === "string" && data.details.trim()) {
+    return `${base} (${data.details})`;
+  }
+  return base;
+}
+
+function cloneForHistory<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
 
 export default function AnalyzerPage() {
   const [jd, setJd] = useState("");
@@ -27,6 +46,8 @@ export default function AnalyzerPage() {
     jobDescription: storeJd,
     jobTitle,
     company,
+    analyzedJobTitle,
+    analyzedCompanyName,
     applyUrl: jobApplyUrl,
     source: jobSource,
     proposedResume,
@@ -91,7 +112,7 @@ export default function AnalyzerPage() {
             });
             if (!res.ok) {
               const data = await res.json();
-              throw new Error(data.error || "Analysis failed");
+              throw new Error(formatAnalyzeApiError(data));
             }
             const data = await res.json();
             setResult(data);
@@ -139,7 +160,7 @@ export default function AnalyzerPage() {
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error || "Analysis failed");
+        throw new Error(formatAnalyzeApiError(data));
       }
 
       const data = await res.json();
@@ -193,7 +214,7 @@ export default function AnalyzerPage() {
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error || "Re-analysis failed");
+        throw new Error(formatAnalyzeApiError(data));
       }
 
       const data = await res.json();
@@ -205,9 +226,69 @@ export default function AnalyzerPage() {
     }
   };
 
+  const displayJobTitle =
+    jobTitle.trim() || analyzedJobTitle.trim() || undefined;
+  const displayCompany =
+    company.trim() || analyzedCompanyName.trim() || undefined;
+
+  const pdfFileContext = {
+    company: displayCompany,
+    jobTitle: displayJobTitle,
+  };
+
+  const buildPdfSectionOpts = () => ({
+    includeSkills,
+    includeProjects,
+    includeCertifications,
+    excludedExperiences,
+    isTechJob,
+    fileNameContext: pdfFileContext,
+  });
+
+  const recordResumeApplication = () => {
+    if (!proposedResume || !editableProfile) return;
+    const jobDescription = (jd.trim() || storeJd).trim();
+    if (!jobDescription) return;
+    recordApplicationDownload({
+      appliedAt: new Date().toISOString(),
+      jobDescription,
+      jobTitle: displayJobTitle,
+      company: displayCompany,
+      proposedResume: cloneForHistory(proposedResume),
+      profile: cloneForHistory(editableProfile),
+      sectionOptions: pdfSectionOptionsToStored(buildPdfSectionOpts()),
+      downloadKind: "resume",
+    });
+  };
+
+  const recordMergedApplication = (coverLetter: string) => {
+    if (!proposedResume || !editableProfile) return;
+    const jobDescription = (jd.trim() || storeJd).trim();
+    if (!jobDescription) return;
+    recordApplicationDownload({
+      appliedAt: new Date().toISOString(),
+      jobDescription,
+      jobTitle: displayJobTitle,
+      company: displayCompany,
+      proposedResume: cloneForHistory(proposedResume),
+      profile: cloneForHistory(editableProfile),
+      sectionOptions: pdfSectionOptionsToStored(buildPdfSectionOpts()),
+      downloadKind: "resume_with_cover",
+      coverLetter,
+    });
+  };
+
   const handleDownload = () => {
     if (!proposedResume || !editableProfile) return;
-    generateResumePdf(proposedResume, editableProfile, { includeSkills, includeProjects, includeCertifications, excludedExperiences, isTechJob });
+    generateResumePdf(proposedResume, editableProfile, {
+      includeSkills,
+      includeProjects,
+      includeCertifications,
+      excludedExperiences,
+      isTechJob,
+      fileNameContext: pdfFileContext,
+    });
+    recordResumeApplication();
   };
 
   const hasResult = proposedResume && scores && editableProfile;
@@ -223,16 +304,16 @@ export default function AnalyzerPage() {
         Paste a job description to generate a tailored, ATS-optimized resume
       </p>
 
-      {/* Job meta from Job Search */}
-      {jobTitle && (
+      {/* Job meta from Job Search and/or JD analysis */}
+      {displayJobTitle && (
         <div className="mb-4 flex items-center gap-3 p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
           <svg className="w-5 h-5 text-indigo-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
           </svg>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-indigo-900">{jobTitle}</p>
+            <p className="text-sm font-medium text-indigo-900">{displayJobTitle}</p>
             <p className="text-xs text-indigo-600">
-              {company}
+              {displayCompany ?? "—"}
               {jobSource && <span> · via {jobSource}</span>}
             </p>
           </div>
@@ -519,7 +600,15 @@ export default function AnalyzerPage() {
           resume={proposedResume}
           profile={editableProfile}
           onClose={() => setShowPreview(false)}
-          sectionOptions={{ includeSkills, includeProjects, includeCertifications, excludedExperiences, isTechJob }}
+          onResumePdfDownloaded={recordResumeApplication}
+          sectionOptions={{
+            includeSkills,
+            includeProjects,
+            includeCertifications,
+            excludedExperiences,
+            isTechJob,
+            fileNameContext: pdfFileContext,
+          }}
         />
       )}
 
@@ -529,10 +618,18 @@ export default function AnalyzerPage() {
           resume={proposedResume}
           profile={editableProfile}
           jobDescription={jd || storeJd}
-          jobTitle={jobTitle || undefined}
-          company={company || undefined}
+          jobTitle={displayJobTitle}
+          company={displayCompany}
           isTechJob={isTechJob}
-          sectionOptions={{ includeSkills, includeProjects, includeCertifications, excludedExperiences, isTechJob }}
+          sectionOptions={{
+            includeSkills,
+            includeProjects,
+            includeCertifications,
+            excludedExperiences,
+            isTechJob,
+            fileNameContext: pdfFileContext,
+          }}
+          onMergedPdfDownloaded={recordMergedApplication}
           onClose={() => setShowCoverLetter(false)}
         />
       )}

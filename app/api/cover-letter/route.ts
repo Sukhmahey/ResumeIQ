@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import groqClient from "@/lib/groq";
+import { completeJsonObject, hasAiProviderConfigured } from "@/lib/aiCompletion";
 import { buildCoverLetterPrompt } from "@/lib/prompts";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -11,6 +11,16 @@ export async function POST(req: NextRequest) {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (!hasAiProviderConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "AI is not configured: set GROQ_API_KEY and/or GEMINI_API_KEY in .env.local.",
+        },
+        { status: 503 },
+      );
     }
 
     const body: {
@@ -27,7 +37,7 @@ export async function POST(req: NextRequest) {
       };
     } = await req.json();
 
-    const { jobDescription, jobTitle, company, isTechJob = true, resumeContext } = body;
+    const { jobDescription, jobTitle, company, isTechJob = false, resumeContext } = body;
 
     if (!jobDescription?.trim()) {
       return NextResponse.json(
@@ -104,22 +114,13 @@ export async function POST(req: NextRequest) {
 
     const prompt = buildCoverLetterPrompt(profile, jobDescription, jobTitle, company, isTechJob, resumeContext);
 
-    const completion = await groqClient.chat.completions.create({
-      model: "meta-llama/llama-4-scout-17b-16e-instruct",
+    const raw = await completeJsonObject({
+      system:
+        "You are an expert cover letter writer. Always respond with valid JSON only. No markdown, no explanation, no code fences.",
+      user: prompt,
+      maxOutputTokens: 2048,
       temperature: 0.4,
-      max_tokens: 2048,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are an expert cover letter writer. Always respond with valid JSON only. No markdown, no explanation, no code fences.",
-        },
-        { role: "user", content: prompt },
-      ],
     });
-
-    const raw = completion.choices[0].message.content ?? "{}";
     const result = JSON.parse(raw) as { coverLetter: string };
 
     if (!result.coverLetter?.trim()) {

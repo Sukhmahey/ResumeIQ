@@ -137,6 +137,8 @@ export interface ScoreTarget {
 
 export interface JDAnalysisResult {
   jobTitle: string;
+  /** Hiring organization from the posting, or "" if not identifiable */
+  companyName: string;
   seniorityLevel: string;
   industry: string;
   keywords: {
@@ -226,6 +228,9 @@ export interface ReframingTransparencyReport {
 
 export interface AnalysisResult {
   scores: ScoreBreakdown;
+  /** From JD analysis when Job Search meta is missing */
+  analyzedJobTitle?: string;
+  analyzedCompanyName?: string;
   knockoutCriteria: KnockoutCheck[];
   keywordClassification: KeywordClassification;
   gapAnalysis: GapAnalysisItem[];

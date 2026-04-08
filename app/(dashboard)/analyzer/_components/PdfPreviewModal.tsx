@@ -13,17 +13,20 @@ export default function PdfPreviewModal({
   profile,
   onClose,
   sectionOptions,
+  onResumePdfDownloaded,
 }: {
   resume: ProposedResume;
   profile: ResumePersonalInfo;
   onClose: () => void;
   sectionOptions?: PdfSectionOptions;
+  /** Called after the user saves the resume PDF (same moment as an “applied” download). */
+  onResumePdfDownloaded?: () => void;
 }) {
   const includeSkills = sectionOptions?.includeSkills ?? true;
   const includeProjects = sectionOptions?.includeProjects ?? true;
   const includeCertifications = sectionOptions?.includeCertifications ?? true;
   const excludedExperiences = sectionOptions?.excludedExperiences;
-  const isTechJob = sectionOptions?.isTechJob ?? true;
+  const isTechJob = sectionOptions?.isTechJob ?? false;
   const [activeTab, setActiveTab] = useState<Tab>("preview");
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
@@ -36,6 +39,7 @@ export default function PdfPreviewModal({
 
   const handleDownload = () => {
     generateResumePdf(resume, profile, sectionOptions);
+    onResumePdfDownloaded?.();
   };
 
   const contact = [

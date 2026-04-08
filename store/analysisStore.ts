@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import {
   AnalysisResult,
   GapAnalysisItem,
@@ -137,6 +138,9 @@ interface AnalysisStore {
   jobDescription: string;
   jobTitle: string;
   company: string;
+  /** From last analyze API (JD parsing) when Job Search meta is empty */
+  analyzedJobTitle: string;
+  analyzedCompanyName: string;
   applyUrl: string;
   source: string;
   originalResult: AnalysisResult | null;
@@ -186,10 +190,14 @@ interface AnalysisStore {
   reset: () => void;
 }
 
-export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
+export const useAnalysisStore = create<AnalysisStore>()(
+  persist(
+    (set, get) => ({
   jobDescription: "",
   jobTitle: "",
   company: "",
+  analyzedJobTitle: "",
+  analyzedCompanyName: "",
   applyUrl: "",
   source: "",
   originalResult: null,
@@ -214,7 +222,7 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
   addedSkills: [] as string[],
   improvedBullets: [] as string[],
 
-  isTechJob: true,
+  isTechJob: false,
   includeSkills: true,
   includeProjects: true,
   includeCertifications: true,
@@ -240,6 +248,8 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       scoreTargets: result.scoreTargets ?? [],
       multiSectorAssessment: result.multiSectorAssessment ?? null,
       reframingTransparency: result.reframingTransparency ?? null,
+      analyzedJobTitle: result.analyzedJobTitle ?? "",
+      analyzedCompanyName: result.analyzedCompanyName ?? "",
       changedSummary: false,
       addedSkills: [],
       improvedBullets: [],
@@ -262,6 +272,9 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
         result.multiSectorAssessment ?? state.multiSectorAssessment,
       reframingTransparency:
         result.reframingTransparency ?? state.reframingTransparency,
+      analyzedJobTitle: result.analyzedJobTitle ?? state.analyzedJobTitle,
+      analyzedCompanyName:
+        result.analyzedCompanyName ?? state.analyzedCompanyName,
       changedSummary: false,
       addedSkills: [],
       improvedBullets: [],
@@ -364,6 +377,8 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       jobDescription: "",
       jobTitle: "",
       company: "",
+      analyzedJobTitle: "",
+      analyzedCompanyName: "",
       applyUrl: "",
       source: "",
       originalResult: null,
@@ -391,4 +406,10 @@ export const useAnalysisStore = create<AnalysisStore>()((set, get) => ({
       includeCertifications: true,
       excludedExperiences: new Set<number>(),
     }),
-}));
+    }),
+    {
+      name: "resumeiq-analyzer-tech-job",
+      partialize: (state) => ({ isTechJob: state.isTechJob }),
+    },
+  ),
+);

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sortWorkExperienceByStartDateDesc } from "@/lib/sortWorkExperience";
-import groqClient from "@/lib/groq";
+import {
+  completeJsonObject,
+  completePlainText,
+  hasAiProviderConfigured,
+} from "@/lib/aiCompletion";
 import {
   buildDefaultMultiSectorAssessment,
   buildJDAnalysisPrompt,
@@ -10,6 +14,7 @@ import {
 } from "@/lib/prompts";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { educationFromProfileForProposedResume } from "@/lib/proposedResumeEducation";
 import { UserProfile } from "@/types/profile";
 import {
   AnalysisResult,
@@ -19,22 +24,17 @@ import {
   ReframingTransparencyReport,
 } from "@/types/analysis";
 
-async function callGroq(
+function callLlmJson(
   systemMessage: string,
   userPrompt: string,
-  maxTokens = 8192,
+  maxOutputTokens = 8192,
 ): Promise<string> {
-  const completion = await groqClient.chat.completions.create({
-    model: "meta-llama/llama-4-scout-17b-16e-instruct",
+  return completeJsonObject({
+    system: systemMessage,
+    user: userPrompt,
+    maxOutputTokens,
     temperature: 0.3,
-    max_tokens: maxTokens,
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: systemMessage },
-      { role: "user", content: userPrompt },
-    ],
   });
-  return completion.choices[0].message.content ?? "{}";
 }
 
 async function expandSummaryIfNeeded(
@@ -44,38 +44,45 @@ async function expandSummaryIfNeeded(
   const wordCount = summary.trim().split(/\s+/).filter(Boolean).length;
   if (wordCount >= 40) return summary;
 
-  const completion = await groqClient.chat.completions.create({
-    model: "meta-llama/llama-4-scout-17b-16e-instruct",
-    temperature: 0.3,
-    max_tokens: 512,
-    messages: [
-      {
-        role: "system",
-        content:
-          "You rewrite professional summaries. Return ONLY the rewritten summary text. No JSON, no quotes, no explanation.",
-      },
-      {
-        role: "user",
-        content: `This summary is only ${wordCount} words. Expand to EXACTLY 40-60 words using 4 sentences of 10-15 words each.
+  const expanded = await completePlainText({
+    system:
+      "You rewrite professional summaries. Return ONLY the rewritten summary text. No JSON, no quotes, no explanation.",
+    user: `This summary is only ${wordCount} words. Expand to EXACTLY 40-60 words using 4 sentences of 10-15 words each.
 
 Current: "${summary}"
 
 Keywords to weave in: ${matchedKeywords.slice(0, 8).join(", ") || "relevant industry terms"}
 
 Rules: Keep existing content, ADD sentences. Include soft skills (collaboration, communication, leadership). No candidate name. Must be 40-60 words. Return ONLY the text.`,
-      },
-    ],
+    maxOutputTokens: 512,
+    temperature: 0.3,
   });
-
-  const expanded = completion.choices[0].message.content?.trim();
   if (expanded && expanded.split(/\s+/).filter(Boolean).length >= 35) {
     return expanded.replace(/^["']|["']$/g, "");
   }
   return summary;
 }
 
+function groqErrorStatus(error: unknown): number | undefined {
+  if (error && typeof error === "object" && "status" in error) {
+    const s = (error as { status?: number }).status;
+    return typeof s === "number" ? s : undefined;
+  }
+  return undefined;
+}
+
 export async function POST(req: NextRequest) {
   try {
+    if (!hasAiProviderConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Analysis is not configured: set GROQ_API_KEY and/or GEMINI_API_KEY in your environment (.env.local).",
+        },
+        { status: 503 },
+      );
+    }
+
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -99,7 +106,7 @@ export async function POST(req: NextRequest) {
     } = await req.json();
 
     const { jobDescription, proposedResume: editedResume, currentScores } = body;
-    const isTechJob = body.isTechJob ?? true;
+    const isTechJob = body.isTechJob ?? false;
 
     if (!jobDescription?.trim()) {
       return NextResponse.json(
@@ -179,11 +186,27 @@ export async function POST(req: NextRequest) {
       "You are an expert ATS resume optimizer. Always respond with valid JSON only. No markdown, no explanation, no code fences.";
 
     // ── CALL 1: JD Analysis ──
-    const jdAnalysisRaw = await callGroq(
+    const jdAnalysisRaw = await callLlmJson(
       "You are an expert ATS job description analyst. Always respond with valid JSON only.",
       buildJDAnalysisPrompt(jobDescription),
     );
-    const jdAnalysis: JDAnalysisResult = JSON.parse(jdAnalysisRaw);
+    let jdAnalysis: JDAnalysisResult;
+    try {
+      const parsed = JSON.parse(jdAnalysisRaw) as JDAnalysisResult;
+      jdAnalysis = {
+        ...parsed,
+        companyName:
+          typeof parsed.companyName === "string" ? parsed.companyName : "",
+      };
+    } catch {
+      return NextResponse.json(
+        {
+          error:
+            "Could not parse job description analysis. Try again or use a shorter job post.",
+        },
+        { status: 502 },
+      );
+    }
 
     if (
       !jdAnalysis.criticalCoverageSet ||
@@ -206,12 +229,16 @@ export async function POST(req: NextRequest) {
       // ── CALL 1.5: Multi-sector tailoring plan ──
       let sectorAssessment: MultiSectorAssessment;
       try {
-        const sectorRaw = await callGroq(
+        const sectorRaw = await callLlmJson(
           systemMsg,
           buildMultiSectorAssessmentPrompt(profile, jdAnalysis, jobDescription, isTechJob),
           8192,
         );
-        sectorAssessment = JSON.parse(sectorRaw) as MultiSectorAssessment;
+        try {
+          sectorAssessment = JSON.parse(sectorRaw) as MultiSectorAssessment;
+        } catch {
+          throw new Error("Invalid JSON in sector assessment");
+        }
         if (
           !sectorAssessment.experiencePlans ||
           !Array.isArray(sectorAssessment.experiencePlans)
@@ -227,7 +254,7 @@ export async function POST(req: NextRequest) {
       multiSector = sectorAssessment;
 
       // ── CALL 2: Resume Construction ──
-      const resumeRaw = await callGroq(
+      const resumeRaw = await callLlmJson(
         systemMsg,
         buildResumeConstructionPrompt(
           profile,
@@ -237,11 +264,39 @@ export async function POST(req: NextRequest) {
           isTechJob,
         ),
       );
-      const resumeResult = JSON.parse(resumeRaw) as {
-        proposedResume: ProposedResume;
+      let resumeResult: {
+        proposedResume?: ProposedResume;
         reframingTransparency?: ReframingTransparencyReport;
       };
+      try {
+        resumeResult = JSON.parse(resumeRaw) as typeof resumeResult;
+      } catch {
+        return NextResponse.json(
+          {
+            error:
+              "Could not parse tailored resume from the AI. Please try again.",
+          },
+          { status: 502 },
+        );
+      }
+      if (
+        !resumeResult.proposedResume ||
+        !Array.isArray(resumeResult.proposedResume.workExperience)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Resume construction returned incomplete data. Please try again.",
+          },
+          { status: 502 },
+        );
+      }
       proposedResume = resumeResult.proposedResume;
+      proposedResume.workExperience = proposedResume.workExperience ?? [];
+      proposedResume.education = proposedResume.education ?? [];
+      proposedResume.projects = proposedResume.projects ?? [];
+      proposedResume.certifications = proposedResume.certifications ?? [];
+      proposedResume.skills = proposedResume.skills ?? [];
 
       // Carry over profile fields the AI doesn't return
       proposedResume.workExperience = proposedResume.workExperience.map((w) => {
@@ -252,18 +307,6 @@ export async function POST(req: NextRequest) {
           ...w,
           city: w.city || match?.city || "",
           country: w.country || match?.country || "",
-        };
-      });
-      proposedResume.education = proposedResume.education.map((e) => {
-        const match = profile.education.find(
-          (pe) => pe.institution === e.institution,
-        );
-        return {
-          ...e,
-          startDate: e.startDate || match?.startDate || "",
-          endDate: e.endDate || match?.endDate || "",
-          city: e.city || match?.city || "",
-          country: e.country || match?.country || "",
         };
       });
       proposedResume.projects = proposedResume.projects.map((p) => {
@@ -293,8 +336,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    proposedResume.education = educationFromProfileForProposedResume(profile);
+
     // ── CALL 3: Scoring + Suggestions ──
-    const scoringRaw = await callGroq(
+    const scoringRaw = await callLlmJson(
       systemMsg,
       buildScoringPrompt(
         profile,
@@ -304,8 +349,21 @@ export async function POST(req: NextRequest) {
         isRescore ? currentScores : undefined,
       ),
     );
-    const scoringResult: Omit<AnalysisResult, "proposedResume"> =
-      JSON.parse(scoringRaw);
+    let scoringResult: Omit<AnalysisResult, "proposedResume">;
+    try {
+      scoringResult = JSON.parse(scoringRaw) as Omit<
+        AnalysisResult,
+        "proposedResume"
+      >;
+    } catch {
+      return NextResponse.json(
+        {
+          error:
+            "Could not parse scoring from the AI. Please try again.",
+        },
+        { status: 502 },
+      );
+    }
 
     if (scoringResult.scores?.overall == null) {
       return NextResponse.json(
@@ -325,6 +383,8 @@ export async function POST(req: NextRequest) {
     const result: AnalysisResult = {
       ...scoringResult,
       proposedResume,
+      analyzedJobTitle: jdAnalysis.jobTitle?.trim() || undefined,
+      analyzedCompanyName: jdAnalysis.companyName?.trim() || undefined,
       knockoutCriteria: scoringResult.knockoutCriteria ?? [],
       keywordClassification: scoringResult.keywordClassification ?? {
         required: [],
@@ -360,8 +420,45 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     console.error("Analysis error:", error);
+
+    const status = groqErrorStatus(error);
+    if (status === 401 || status === 403) {
+      return NextResponse.json(
+        {
+          error:
+            "AI API rejected the request. Check GROQ_API_KEY and/or GEMINI_API_KEY in .env.local.",
+        },
+        { status: 503 },
+      );
+    }
+    if (status === 429) {
+      return NextResponse.json(
+        {
+          error:
+            "AI rate limit: analysis uses several model calls. Wait 1–2 minutes, avoid double-clicking Analyze, or check quotas (Groq console / Google AI Studio).",
+        },
+        { status: 429 },
+      );
+    }
+
+    if (error instanceof SyntaxError) {
+      return NextResponse.json(
+        {
+          error:
+            "Invalid response from the AI. Try again or shorten the job description.",
+        },
+        { status: 502 },
+      );
+    }
+
+    const msg = error instanceof Error ? error.message : String(error);
+    const isDev = process.env.NODE_ENV === "development";
+
     return NextResponse.json(
-      { error: "Failed to analyze resume" },
+      {
+        error: "Failed to analyze resume",
+        ...(isDev ? { details: msg } : {}),
+      },
       { status: 500 },
     );
   }

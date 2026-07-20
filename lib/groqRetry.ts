@@ -14,11 +14,16 @@ function retryAfterMsFromHeaders(headers: Headers | undefined): number | undefin
   return Math.min(seconds * 1000, 120_000);
 }
 
-const DEFAULT_MAX_RETRIES = 5;
+const DEFAULT_MAX_RETRIES = 2;
+const MAX_WAIT_MS = 4_000;
 
 /**
- * Retries Groq calls on 429 / 503 with Retry-After or exponential backoff.
- * Analysis runs several LLM calls in a row; this avoids failing the whole run on brief limits.
+ * Retries Groq calls on transient 503s with short backoff.
+ *
+ * Note: 429 (rate limit / quota) is intentionally NOT retried here. Within a single
+ * request we cannot wait out Groq's quota window, and burning time on backoff risks the
+ * serverless timeout before the Gemini fallback can run. On 429 we throw immediately so
+ * the caller (see lib/aiCompletion.ts) fails over to Gemini right away.
  */
 export async function withGroqRetries<T>(
   fn: () => Promise<T>,
@@ -33,7 +38,7 @@ export async function withGroqRetries<T>(
     } catch (e) {
       lastError = e;
       const status = e instanceof APIError ? e.status : undefined;
-      const retryable = status === 429 || status === 503;
+      const retryable = status === 503;
       if (!retryable || attempt === maxRetries) {
         throw e;
       }
@@ -42,12 +47,9 @@ export async function withGroqRetries<T>(
         e instanceof APIError
           ? retryAfterMsFromHeaders(e.headers as Headers | undefined)
           : undefined;
-      const exponential = 1000 * Math.pow(2, attempt);
-      const jitter = Math.floor(Math.random() * 400);
-      const waitMs = Math.min(
-        60_000,
-        (fromHeader ?? exponential) + jitter,
-      );
+      const exponential = 500 * Math.pow(2, attempt);
+      const jitter = Math.floor(Math.random() * 300);
+      const waitMs = Math.min(MAX_WAIT_MS, (fromHeader ?? exponential) + jitter);
       await sleep(waitMs);
     }
   }

@@ -539,6 +539,103 @@ CRITICAL:
 }
 
 // ─────────────────────────────────────────────
+// ONE-SHOT — JD analysis + tailoring + resume construction in a single call
+// ─────────────────────────────────────────────
+export function buildOneShotAnalysisPrompt(
+  profile: UserProfile,
+  jobDescription: string,
+  isTechJob = true,
+): string {
+  const profileText = formatProfileForPrompt(profile);
+
+  const techNonTechRules = isTechJob
+    ? `JOB TYPE: TECH — include projects and certifications; focus on tech-relevant roles; include GitHub/portfolio links. Max 3 "full" work experiences (most relevant/recent first).`
+    : `JOB TYPE: NON-TECH — output "projects": [] and "certifications": []; include ONLY non-tech skills; include ALL non-tech work experiences (no limit); exclude only purely tech/software roles; do NOT reference GitHub/portfolio.`;
+
+  return `You are an expert ATS analyst AND resume writer. In a SINGLE response you will (1) analyze the job description, (2) decide how to tailor the candidate's experience, and (3) construct an ATS-optimized resume. Return ONLY valid JSON — no markdown, no explanation, no code fences.
+
+═══════════════════════════════════════
+JOB DESCRIPTION
+═══════════════════════════════════════
+${jobDescription}
+
+═══════════════════════════════════════
+CANDIDATE PROFILE (source of truth — never fabricate beyond this)
+═══════════════════════════════════════
+${profileText}
+
+═══════════════════════════════════════
+JOB TYPE
+═══════════════════════════════════════
+${techNonTechRules}
+
+═══════════════════════════════════════
+STEP 1 — JD ANALYSIS
+═══════════════════════════════════════
+- Extract keywords and classify as required / preferred / implicit (use exact JD phrasing).
+- Pick the TOP 10 most important keywords (criticalCoverageSet) the resume MUST contain.
+- Note seniority, industry, soft skills, and action verbs.
+
+═══════════════════════════════════════
+STEP 2 — TAILORING (honest only)
+═══════════════════════════════════════
+- Rank each work experience by relevance (industry proximity × keyword overlap × recency).
+- ${isTechJob ? `Choose at most 3 experiences to feature in full; the rest may be excluded.` : `Include ALL non-tech experiences; exclude only purely tech/software roles.`}
+- Reframe titles ONLY where duties support it (synonym / functional / parenthetical). NEVER inflate seniority or invent a different function.
+
+═══════════════════════════════════════
+STEP 3 — RESUME CONSTRUCTION RULES
+═══════════════════════════════════════
+PROFESSIONAL SUMMARY: exactly 4 sentences, 40–60 words total, no candidate name, no filler. Weave in JD title + critical keywords + soft skills.
+SKILLS: only skills the candidate actually has that match JD keywords; order by JD relevance; tech skills only (no soft skills in this list).
+WORK EXPERIENCE: every included role MUST have at least 3 bullets, each starting with an action verb, tailored to the JD, ≥60% containing a number. Company and dates must match the profile exactly; use the reframed title.
+EDUCATION (NON-NEGOTIABLE): include EVERY education entry from the profile — same count, copy institution/degree/field/graduationYear/gpa. Never drop education.
+PROJECTS / CERTIFICATIONS: ${isTechJob ? `include all from the profile, embedding JD keywords in project descriptions.` : `output empty arrays [].`}
+NEVER invent companies, degrees, jobs, or duties not present in the profile.
+
+═══════════════════════════════════════
+OUTPUT FORMAT (strict JSON)
+═══════════════════════════════════════
+{
+  "jobTitle": "exact job title from JD",
+  "companyName": "hiring company from the posting, or empty string",
+  "seniorityLevel": "junior|mid|senior|lead|principal",
+  "industry": "industry or domain",
+  "keywords": { "required": ["..."], "preferred": ["..."], "implicit": ["..."] },
+  "criticalCoverageSet": ["top 10 keywords the resume MUST contain"],
+  "proposedResume": {
+    "summary": "<40-60 words, 4 sentences, no name>",
+    "skills": ["<tech skills ordered by JD relevance>"],
+    "workExperience": [
+      { "company": "<from profile>", "role": "<reframed title>", "startDate": "<YYYY-MM>", "endDate": "<YYYY-MM or empty if current>", "current": false, "bullets": ["<3-5 JD-tailored bullets>"] }
+    ],
+    "education": [
+      { "institution": "<from profile>", "degree": "<from profile>", "field": "<from profile>", "graduationYear": "<YYYY>", "gpa": "<from profile or empty>" }
+    ],
+    "projects": [
+      { "name": "<from profile>", "description": "<JD-aligned>", "techStack": ["<JD phrasing>"], "url": "<from profile or empty>" }
+    ],
+    "certifications": [
+      { "name": "<from profile>", "issuer": "<from profile>", "year": "<from profile>" }
+    ]
+  },
+  "reframingTransparency": {
+    "titleChanges": [{ "company": "", "originalTitle": "", "newTitle": "", "tier": "", "reason": "" }],
+    "bulletPairs": [{ "company": "", "original": "", "proposed": "" }],
+    "suppressedBullets": [{ "company": "", "bullet": "", "reason": "" }],
+    "inferredQuantifications": [{ "context": "", "note": "verify with candidate" }],
+    "excludedExperiences": [{ "role": "", "company": "", "reason": "" }]
+  }
+}
+
+CRITICAL:
+- Summary MUST be 4 full sentences totaling 40-60 words.
+- education[] MUST include every profile education entry — never fewer.
+- Every included work experience MUST have at least 3 action-verb bullets tailored to the JD.
+- Return ONLY the JSON object.`;
+}
+
+// ─────────────────────────────────────────────
 // CALL 3 — Scoring + Suggestions
 // ─────────────────────────────────────────────
 export function buildScoringPrompt(

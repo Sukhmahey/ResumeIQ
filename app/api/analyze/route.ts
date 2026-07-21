@@ -9,6 +9,7 @@ import {
   buildDefaultMultiSectorAssessment,
   buildJDAnalysisPrompt,
   buildMultiSectorAssessmentPrompt,
+  buildOneShotAnalysisPrompt,
   buildResumeConstructionPrompt,
   buildScoringPrompt,
 } from "@/lib/prompts";
@@ -185,121 +186,25 @@ export async function POST(req: NextRequest) {
     const systemMsg =
       "You are an expert ATS resume optimizer. Always respond with valid JSON only. No markdown, no explanation, no code fences.";
 
-    // ── CALL 1: JD Analysis ──
-    const jdAnalysisRaw = await callLlmJson(
-      "You are an expert ATS job description analyst. Always respond with valid JSON only.",
-      buildJDAnalysisPrompt(jobDescription),
-    );
+    // Single-call mode: one model call does JD analysis + tailoring + resume
+    // construction (down from 3 calls) to conserve free-tier quota while testing.
+    // Flip SINGLE_CALL to false to restore the multi-call pipeline.
+    const SINGLE_CALL = false;
+
     let jdAnalysis: JDAnalysisResult;
-    try {
-      const parsed = JSON.parse(jdAnalysisRaw) as JDAnalysisResult;
-      jdAnalysis = {
-        ...parsed,
-        companyName:
-          typeof parsed.companyName === "string" ? parsed.companyName : "",
-      };
-    } catch {
-      return NextResponse.json(
-        {
-          error:
-            "Could not parse job description analysis. Try again or use a shorter job post.",
-        },
-        { status: 502 },
-      );
-    }
-
-    if (
-      !jdAnalysis.criticalCoverageSet ||
-      jdAnalysis.criticalCoverageSet.length === 0
-    ) {
-      return NextResponse.json(
-        { error: "Failed to analyze job description. Please try again." },
-        { status: 502 },
-      );
-    }
-
     let proposedResume: ProposedResume;
-
     let multiSector: MultiSectorAssessment | undefined;
     let reframingTransparency: ReframingTransparencyReport | undefined;
 
-    if (isRescore) {
-      proposedResume = editedResume;
-    } else {
-      // ── CALL 1.5: Multi-sector tailoring plan ──
-      let sectorAssessment: MultiSectorAssessment;
-      try {
-        const sectorRaw = await callLlmJson(
-          systemMsg,
-          buildMultiSectorAssessmentPrompt(profile, jdAnalysis, jobDescription, isTechJob),
-          8192,
-        );
-        try {
-          sectorAssessment = JSON.parse(sectorRaw) as MultiSectorAssessment;
-        } catch {
-          throw new Error("Invalid JSON in sector assessment");
-        }
-        if (
-          !sectorAssessment.experiencePlans ||
-          !Array.isArray(sectorAssessment.experiencePlans)
-        ) {
-          throw new Error("Invalid multi-sector shape");
-        }
-      } catch {
-        sectorAssessment = buildDefaultMultiSectorAssessment(
-          profile,
-          jdAnalysis,
-        );
-      }
-      multiSector = sectorAssessment;
-
-      // ── CALL 2: Resume Construction ──
-      const resumeRaw = await callLlmJson(
-        systemMsg,
-        buildResumeConstructionPrompt(
-          profile,
-          jdAnalysis,
-          jobDescription,
-          sectorAssessment,
-          isTechJob,
-        ),
-      );
-      let resumeResult: {
-        proposedResume?: ProposedResume;
-        reframingTransparency?: ReframingTransparencyReport;
-      };
-      try {
-        resumeResult = JSON.parse(resumeRaw) as typeof resumeResult;
-      } catch {
-        return NextResponse.json(
-          {
-            error:
-              "Could not parse tailored resume from the AI. Please try again.",
-          },
-          { status: 502 },
-        );
-      }
-      if (
-        !resumeResult.proposedResume ||
-        !Array.isArray(resumeResult.proposedResume.workExperience)
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "Resume construction returned incomplete data. Please try again.",
-          },
-          { status: 502 },
-        );
-      }
-      proposedResume = resumeResult.proposedResume;
-      proposedResume.workExperience = proposedResume.workExperience ?? [];
-      proposedResume.education = proposedResume.education ?? [];
-      proposedResume.projects = proposedResume.projects ?? [];
-      proposedResume.certifications = proposedResume.certifications ?? [];
-      proposedResume.skills = proposedResume.skills ?? [];
-
-      // Carry over profile fields the AI doesn't return
-      proposedResume.workExperience = proposedResume.workExperience.map((w) => {
+    // Normalizes a proposedResume returned by the AI, carrying over profile
+    // fields the model doesn't return (work location, project bullets).
+    const finalizeProposedResume = (pr: ProposedResume): ProposedResume => {
+      pr.workExperience = pr.workExperience ?? [];
+      pr.education = pr.education ?? [];
+      pr.projects = pr.projects ?? [];
+      pr.certifications = pr.certifications ?? [];
+      pr.skills = pr.skills ?? [];
+      pr.workExperience = pr.workExperience.map((w) => {
         const match = profile.workExperience.find(
           (pw) => pw.company === w.company,
         );
@@ -309,16 +214,17 @@ export async function POST(req: NextRequest) {
           country: w.country || match?.country || "",
         };
       });
-      proposedResume.projects = proposedResume.projects.map((p) => {
+      pr.projects = pr.projects.map((p) => {
         const match = profile.projects.find((pp) => pp.name === p.name);
-        return {
-          ...p,
-          bullets: p.bullets ?? match?.bullets ?? [],
-        };
+        return { ...p, bullets: p.bullets ?? match?.bullets ?? [] };
       });
+      return pr;
+    };
 
-      const rt = resumeResult.reframingTransparency;
-      reframingTransparency = rt
+    const normalizeReframing = (
+      rt?: ReframingTransparencyReport,
+    ): ReframingTransparencyReport | undefined =>
+      rt
         ? {
             titleChanges: rt.titleChanges ?? [],
             bulletPairs: rt.bulletPairs ?? [],
@@ -328,48 +234,254 @@ export async function POST(req: NextRequest) {
           }
         : undefined;
 
+    if (SINGLE_CALL && !isRescore) {
+      // ── ONE-SHOT: JD analysis + tailoring + resume construction ──
+      const oneShotRaw = await callLlmJson(
+        systemMsg,
+        buildOneShotAnalysisPrompt(profile, jobDescription, isTechJob),
+      );
+      let parsed: {
+        jobTitle?: string;
+        companyName?: string;
+        seniorityLevel?: string;
+        industry?: string;
+        keywords?: {
+          required?: string[];
+          preferred?: string[];
+          implicit?: string[];
+        };
+        criticalCoverageSet?: string[];
+        proposedResume?: ProposedResume;
+        reframingTransparency?: ReframingTransparencyReport;
+      };
+      try {
+        parsed = JSON.parse(oneShotRaw);
+      } catch {
+        return NextResponse.json(
+          {
+            error:
+              "Could not parse analysis from the AI. Please try again or use a shorter job post.",
+          },
+          { status: 502 },
+        );
+      }
+
+      jdAnalysis = {
+        jobTitle: parsed.jobTitle ?? "",
+        companyName:
+          typeof parsed.companyName === "string" ? parsed.companyName : "",
+        seniorityLevel: parsed.seniorityLevel ?? "",
+        industry: parsed.industry ?? "",
+        keywords: {
+          required: parsed.keywords?.required ?? [],
+          preferred: parsed.keywords?.preferred ?? [],
+          implicit: parsed.keywords?.implicit ?? [],
+        },
+        softSkills: [],
+        actionVerbs: [],
+        criticalCoverageSet: parsed.criticalCoverageSet ?? [],
+        knockoutCriteria: [],
+        cultureSignals: [],
+      };
+
+      if (
+        !parsed.proposedResume ||
+        !Array.isArray(parsed.proposedResume.workExperience)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Resume construction returned incomplete data. Please try again.",
+          },
+          { status: 502 },
+        );
+      }
+      proposedResume = finalizeProposedResume(parsed.proposedResume);
+      reframingTransparency = normalizeReframing(parsed.reframingTransparency);
+
       if (!proposedResume?.summary) {
         return NextResponse.json(
           { error: "Failed to construct resume. Please try again." },
           { status: 502 },
         );
       }
+    } else {
+      // ── CALL 1: JD Analysis ──
+      const jdAnalysisRaw = await callLlmJson(
+        "You are an expert ATS job description analyst. Always respond with valid JSON only.",
+        buildJDAnalysisPrompt(jobDescription),
+      );
+      try {
+        const parsed = JSON.parse(jdAnalysisRaw) as JDAnalysisResult;
+        jdAnalysis = {
+          ...parsed,
+          companyName:
+            typeof parsed.companyName === "string" ? parsed.companyName : "",
+        };
+      } catch {
+        return NextResponse.json(
+          {
+            error:
+              "Could not parse job description analysis. Try again or use a shorter job post.",
+          },
+          { status: 502 },
+        );
+      }
+
+      if (
+        !jdAnalysis.criticalCoverageSet ||
+        jdAnalysis.criticalCoverageSet.length === 0
+      ) {
+        return NextResponse.json(
+          { error: "Failed to analyze job description. Please try again." },
+          { status: 502 },
+        );
+      }
+
+      if (isRescore) {
+        proposedResume = editedResume;
+      } else {
+        // ── CALL 1.5: Multi-sector tailoring plan ──
+        let sectorAssessment: MultiSectorAssessment;
+        try {
+          const sectorRaw = await callLlmJson(
+            systemMsg,
+            buildMultiSectorAssessmentPrompt(profile, jdAnalysis, jobDescription, isTechJob),
+            8192,
+          );
+          try {
+            sectorAssessment = JSON.parse(sectorRaw) as MultiSectorAssessment;
+          } catch {
+            throw new Error("Invalid JSON in sector assessment");
+          }
+          if (
+            !sectorAssessment.experiencePlans ||
+            !Array.isArray(sectorAssessment.experiencePlans)
+          ) {
+            throw new Error("Invalid multi-sector shape");
+          }
+        } catch {
+          sectorAssessment = buildDefaultMultiSectorAssessment(
+            profile,
+            jdAnalysis,
+          );
+        }
+        multiSector = sectorAssessment;
+
+        // ── CALL 2: Resume Construction ──
+        const resumeRaw = await callLlmJson(
+          systemMsg,
+          buildResumeConstructionPrompt(
+            profile,
+            jdAnalysis,
+            jobDescription,
+            sectorAssessment,
+            isTechJob,
+          ),
+        );
+        let resumeResult: {
+          proposedResume?: ProposedResume;
+          reframingTransparency?: ReframingTransparencyReport;
+        };
+        try {
+          resumeResult = JSON.parse(resumeRaw) as typeof resumeResult;
+        } catch {
+          return NextResponse.json(
+            {
+              error:
+                "Could not parse tailored resume from the AI. Please try again.",
+            },
+            { status: 502 },
+          );
+        }
+        if (
+          !resumeResult.proposedResume ||
+          !Array.isArray(resumeResult.proposedResume.workExperience)
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                "Resume construction returned incomplete data. Please try again.",
+            },
+            { status: 502 },
+          );
+        }
+        proposedResume = finalizeProposedResume(resumeResult.proposedResume);
+        reframingTransparency = normalizeReframing(
+          resumeResult.reframingTransparency,
+        );
+
+        if (!proposedResume?.summary) {
+          return NextResponse.json(
+            { error: "Failed to construct resume. Please try again." },
+            { status: 502 },
+          );
+        }
+      }
     }
 
     proposedResume.education = educationFromProfileForProposedResume(profile);
 
     // ── CALL 3: Scoring + Suggestions ──
-    const scoringRaw = await callLlmJson(
-      systemMsg,
-      buildScoringPrompt(
-        profile,
-        proposedResume,
-        jdAnalysis,
-        jobDescription,
-        isRescore ? currentScores : undefined,
-      ),
-    );
+    // Temporarily disabled to reduce model calls per analyze while testing the
+    // rest of the flow. Flip SKIP_SCORING to false to restore full scoring.
+    const SKIP_SCORING = false;
     let scoringResult: Omit<AnalysisResult, "proposedResume">;
-    try {
-      scoringResult = JSON.parse(scoringRaw) as Omit<
-        AnalysisResult,
-        "proposedResume"
-      >;
-    } catch {
-      return NextResponse.json(
-        {
-          error:
-            "Could not parse scoring from the AI. Please try again.",
+    if (SKIP_SCORING) {
+      scoringResult = {
+        scores: {
+          overall: 0,
+          keywordMatch: 0,
+          experienceRelevance: 0,
+          skillsAlignment: 0,
+          educationFit: 0,
         },
-        { status: 502 },
+        knockoutCriteria: [],
+        keywordClassification: {
+          required: jdAnalysis.keywords.required ?? [],
+          preferred: jdAnalysis.keywords.preferred ?? [],
+          implicit: jdAnalysis.keywords.implicit ?? [],
+        },
+        gapAnalysis: [],
+        matchedKeywords: [],
+        missingKeywords: [],
+        missingSkills: [],
+        atsRedFlags: [],
+        suggestions: [],
+        scoreTargets: [],
+      };
+    } else {
+      const scoringRaw = await callLlmJson(
+        systemMsg,
+        buildScoringPrompt(
+          profile,
+          proposedResume,
+          jdAnalysis,
+          jobDescription,
+          isRescore ? currentScores : undefined,
+        ),
       );
-    }
+      try {
+        scoringResult = JSON.parse(scoringRaw) as Omit<
+          AnalysisResult,
+          "proposedResume"
+        >;
+      } catch {
+        return NextResponse.json(
+          {
+            error:
+              "Could not parse scoring from the AI. Please try again.",
+          },
+          { status: 502 },
+        );
+      }
 
-    if (scoringResult.scores?.overall == null) {
-      return NextResponse.json(
-        { error: "Failed to score resume. Please try again." },
-        { status: 502 },
-      );
+      if (scoringResult.scores?.overall == null) {
+        return NextResponse.json(
+          { error: "Failed to score resume. Please try again." },
+          { status: 502 },
+        );
+      }
     }
 
     // Expand summary if AI still generated under 40 words

@@ -24,7 +24,7 @@ function hasGeminiKey(): boolean {
 }
 
 function resolvedGeminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
+  return process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite";
 }
 
 /** True if at least one provider can be used. */

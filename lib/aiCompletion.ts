@@ -1,8 +1,19 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GenerationConfig, GoogleGenerativeAI } from "@google/generative-ai";
 import groqClient from "@/lib/groq";
 import { withGroqRetries } from "@/lib/groqRetry";
 
 const GROQ_MODEL = "llama-3.3-70b-versatile";
+
+/**
+ * Gemini 3.x Flash is a "thinking" model that spends output tokens on internal
+ * reasoning before answering. For JSON extraction / writing tasks we don't need
+ * heavy reasoning, so we cap it at the lowest level to avoid burning the
+ * maxOutputTokens budget on thoughts (which caused truncated JSON responses).
+ * Not part of the SDK's typed GenerationConfig, but forwarded to the REST API.
+ */
+const GEMINI_THINKING_CONFIG = {
+  thinkingConfig: { thinkingLevel: "low" },
+} as unknown as Partial<GenerationConfig>;
 
 function hasGroqKey(): boolean {
   return !!process.env.GROQ_API_KEY?.trim();
@@ -13,7 +24,7 @@ function hasGeminiKey(): boolean {
 }
 
 function resolvedGeminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+  return process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
 }
 
 /** True if at least one provider can be used. */
@@ -79,6 +90,7 @@ async function geminiJson(
       temperature,
       maxOutputTokens: maxTokens,
       responseMimeType: "application/json",
+      ...GEMINI_THINKING_CONFIG,
     },
   });
   const result = await model.generateContent(user);
@@ -101,6 +113,7 @@ async function geminiPlain(
     generationConfig: {
       temperature,
       maxOutputTokens: maxTokens,
+      ...GEMINI_THINKING_CONFIG,
     },
   });
   const result = await model.generateContent(user);
@@ -108,7 +121,8 @@ async function geminiPlain(
 }
 
 /**
- * JSON-object completion: Groq first (with retries), then Gemini if Groq fails.
+ * JSON-object completion: Gemini first (1M context handles large JDs), then
+ * Groq as fallback if Gemini fails or is not configured.
  */
 export async function completeJsonObject(params: {
   system: string;
@@ -125,9 +139,9 @@ export async function completeJsonObject(params: {
     );
   }
 
-  if (hasGroqKey()) {
+  if (hasGeminiKey()) {
     try {
-      return await groqJson(
+      return await geminiJson(
         params.system,
         params.user,
         maxTokens,
@@ -135,11 +149,11 @@ export async function completeJsonObject(params: {
       );
     } catch (e) {
       console.warn(
-        "[ai] Groq JSON completion failed, attempting Gemini fallback:",
+        "[ai] Gemini JSON completion failed, attempting Groq fallback:",
         e,
       );
-      if (!hasGeminiKey()) throw e;
-      return await geminiJson(
+      if (!hasGroqKey()) throw e;
+      return await groqJson(
         params.system,
         params.user,
         maxTokens,
@@ -148,7 +162,7 @@ export async function completeJsonObject(params: {
     }
   }
 
-  return await geminiJson(
+  return await groqJson(
     params.system,
     params.user,
     maxTokens,
@@ -157,7 +171,7 @@ export async function completeJsonObject(params: {
 }
 
 /**
- * Plain-text completion: Groq first, then Gemini fallback.
+ * Plain-text completion: Gemini first, then Groq fallback.
  */
 export async function completePlainText(params: {
   system: string;
@@ -174,9 +188,9 @@ export async function completePlainText(params: {
     );
   }
 
-  if (hasGroqKey()) {
+  if (hasGeminiKey()) {
     try {
-      return await groqPlain(
+      return await geminiPlain(
         params.system,
         params.user,
         maxTokens,
@@ -184,11 +198,11 @@ export async function completePlainText(params: {
       );
     } catch (e) {
       console.warn(
-        "[ai] Groq text completion failed, attempting Gemini fallback:",
+        "[ai] Gemini text completion failed, attempting Groq fallback:",
         e,
       );
-      if (!hasGeminiKey()) throw e;
-      return await geminiPlain(
+      if (!hasGroqKey()) throw e;
+      return await groqPlain(
         params.system,
         params.user,
         maxTokens,
@@ -197,7 +211,7 @@ export async function completePlainText(params: {
     }
   }
 
-  return await geminiPlain(
+  return await groqPlain(
     params.system,
     params.user,
     maxTokens,

@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
       system:
         "You are an expert cover letter writer. Always respond with valid JSON only. No markdown, no explanation, no code fences.",
       user: prompt,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 4096,
       temperature: 0.4,
     });
     const result = JSON.parse(raw) as { coverLetter: string };

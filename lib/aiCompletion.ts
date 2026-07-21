@@ -2,7 +2,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import groqClient from "@/lib/groq";
 import { withGroqRetries } from "@/lib/groqRetry";
 
-const GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+const GROQ_MODEL = "llama-3.3-70b-versatile";
 
 function hasGroqKey(): boolean {
   return !!process.env.GROQ_API_KEY?.trim();

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { UseFormReturn, useFieldArray } from "react-hook-form";
 import { ProfileFormData } from "@/lib/validations/profile";
-import { sortWorkExperienceByStartDateDesc } from "@/lib/sortWorkExperience";
+import { sortWorkExperienceByCurrentThenStartDate } from "@/lib/sortWorkExperience";
 
 export default function WorkExperienceStep({
   form,
@@ -14,9 +14,9 @@ export default function WorkExperienceStep({
     name: "workExperience",
   });
 
-  const reorderByStartDate = useCallback(() => {
+  const reorderByPriority = useCallback(() => {
     const list = getValues("workExperience");
-    replace(sortWorkExperienceByStartDateDesc(list));
+    replace(sortWorkExperienceByCurrentThenStartDate(list));
   }, [getValues, replace]);
 
   return (
@@ -36,7 +36,7 @@ export default function WorkExperienceStep({
               current: false,
               bullets: [""],
             });
-            queueMicrotask(() => reorderByStartDate());
+            queueMicrotask(() => reorderByPriority());
           }}
           className="text-sm bg-gray-900 text-white px-4 py-2 rounded-lg hover:bg-gray-700 transition-colors"
         >
@@ -112,7 +112,7 @@ export default function WorkExperienceStep({
                 <input
                   type="month"
                   {...register(`workExperience.${index}.startDate`, {
-                    onBlur: () => reorderByStartDate(),
+                    onBlur: () => reorderByPriority(),
                   })}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
                 />
@@ -132,7 +132,9 @@ export default function WorkExperienceStep({
             <div className="flex items-center gap-2">
               <input
                 type="checkbox"
-                {...register(`workExperience.${index}.current`)}
+                {...register(`workExperience.${index}.current`, {
+                  onChange: () => reorderByPriority(),
+                })}
                 id={`current-${index}`}
               />
               <label htmlFor={`current-${index}`} className="text-sm">

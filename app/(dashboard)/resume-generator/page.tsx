@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  getSelectedProfileEntries,
+  isMultiEntryProfileField,
+  normalizeThemeBlockEntrySelections,
+  type ThemeBlockEntrySelections,
+} from "@/lib/themeEntries";
 
 interface ProfileOption {
   key: string;
@@ -22,6 +28,7 @@ interface Theme {
   accentColor: string;
   typography: string;
   blockIds: string[];
+  blockEntryIds: ThemeBlockEntrySelections;
 }
 
 interface WorkExperience {
@@ -80,7 +87,12 @@ interface ProfileData {
 interface ThemeBuilderResponse {
   profile: ProfileData | null;
   themeBlocks: ThemeBlock[];
-  themes: Array<Omit<Theme, "blockIds"> & { blockIds: unknown }>;
+  themes: Array<
+    Omit<Theme, "blockIds" | "blockEntryIds"> & {
+      blockIds: unknown;
+      blockEntryIds?: unknown;
+    }
+  >;
 }
 
 interface ResumeItem {
@@ -94,6 +106,7 @@ interface ResumeItem {
 function getOptionItems(
   profile: ProfileData | null,
   option: ProfileOption,
+  selectedIds?: readonly string[],
 ): ResumeItem[] {
   if (!profile) return [];
 
@@ -115,13 +128,21 @@ function getOptionItems(
       return value?.trim() ? [{ title: value, details: [], bullets: [] }] : [];
     }
     case "skills":
-      return (profile.skills ?? []).map((skill) => ({
+      return getSelectedProfileEntries(
+        profile.skills,
+        "skills",
+        selectedIds,
+      ).map((skill) => ({
         title: skill,
         details: [],
         bullets: [],
       }));
     case "workExperience":
-      return (profile.workExperience ?? []).map((job) => ({
+      return getSelectedProfileEntries(
+        profile.workExperience,
+        "workExperience",
+        selectedIds,
+      ).map((job) => ({
         title: job.role ?? "",
         subtitle: job.company ?? undefined,
         date: join(job.startDate, job.current ? "Present" : job.endDate),
@@ -129,7 +150,11 @@ function getOptionItems(
         bullets: (job.bullets ?? []).filter(Boolean),
       })).filter((item) => item.title || item.subtitle || item.details.length || item.bullets.length);
     case "education":
-      return (profile.education ?? []).map((education) => ({
+      return getSelectedProfileEntries(
+        profile.education,
+        "education",
+        selectedIds,
+      ).map((education) => ({
         title: join(education.degree, education.field),
         subtitle: education.institution ?? undefined,
         date: education.graduationYear ?? undefined,
@@ -140,7 +165,11 @@ function getOptionItems(
         bullets: [],
       })).filter((item) => item.title || item.subtitle || item.details.length);
     case "projects":
-      return (profile.projects ?? []).map((project) => ({
+      return getSelectedProfileEntries(
+        profile.projects,
+        "projects",
+        selectedIds,
+      ).map((project) => ({
         title: project.name ?? "",
         subtitle: project.description ?? undefined,
         details: [
@@ -150,7 +179,11 @@ function getOptionItems(
         bullets: (project.bullets ?? []).filter(Boolean),
       })).filter((item) => item.title || item.subtitle || item.details.length || item.bullets.length);
     case "certifications":
-      return (profile.certifications ?? []).map((certification) => ({
+      return getSelectedProfileEntries(
+        profile.certifications,
+        "certifications",
+        selectedIds,
+      ).map((certification) => ({
         title: certification.name ?? "",
         subtitle: certification.issuer ?? undefined,
         date: certification.year ?? undefined,
@@ -191,6 +224,9 @@ export default function ResumeGeneratorPage() {
           blockIds: Array.isArray(theme.blockIds)
             ? theme.blockIds.filter((id): id is string => typeof id === "string")
             : [],
+          blockEntryIds: normalizeThemeBlockEntrySelections(
+            theme.blockEntryIds,
+          ),
         }));
 
         setProfile(data.profile);
@@ -221,12 +257,19 @@ export default function ResumeGeneratorPage() {
   const previewBlocks = themeBlocks.filter((block) =>
     selectedBlockIds.includes(block.id),
   );
-  const includesExperience = previewBlocks.some((block) =>
+  const experienceBlock = previewBlocks.find((block) =>
     block.options.some((option) => option.key === "workExperience"),
   );
-  const resumeHeadline = includesExperience
-    ? profile?.workExperience?.find((job) => job.current && job.role)?.role ??
-      profile?.workExperience?.find((job) => job.role)?.role
+  const selectedWorkExperience = getSelectedProfileEntries(
+    profile?.workExperience,
+    "workExperience",
+    experienceBlock
+      ? selectedTheme?.blockEntryIds[experienceBlock.id]?.workExperience
+      : undefined,
+  );
+  const resumeHeadline = experienceBlock
+    ? selectedWorkExperience.find((job) => job.current && job.role)?.role ??
+      selectedWorkExperience.find((job) => job.role)?.role
     : undefined;
 
   const selectTheme = (themeId: string) => {
@@ -424,7 +467,18 @@ export default function ResumeGeneratorPage() {
                             }
                           >
                             {block.options.map((option) => {
-                              const items = getOptionItems(profile, option);
+                              const selectedIds = isMultiEntryProfileField(
+                                option.key,
+                              )
+                                ? selectedTheme?.blockEntryIds[block.id]?.[
+                                    option.key
+                                  ]
+                                : undefined;
+                              const items = getOptionItems(
+                                profile,
+                                option,
+                                selectedIds,
+                              );
                               if (!items.length) return null;
 
                               if (option.key === "summary") {

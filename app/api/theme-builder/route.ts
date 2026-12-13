@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sortWorkExperienceByCurrentThenStartDate } from "@/lib/sortWorkExperience";
+import { normalizeThemeBlockEntrySelections } from "@/lib/themeEntries";
 
 export async function GET() {
   const session = await auth();
@@ -28,7 +30,20 @@ export async function GET() {
     }),
   ]);
 
-  return NextResponse.json({ profile, themeBlocks, themes });
+  const sortedProfile = profile
+    ? {
+        ...profile,
+        workExperience: sortWorkExperienceByCurrentThenStartDate(
+          profile.workExperience,
+        ),
+      }
+    : null;
+
+  return NextResponse.json({
+    profile: sortedProfile,
+    themeBlocks,
+    themes,
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -41,10 +56,26 @@ export async function POST(req: NextRequest) {
 
   if (body.type === "block") {
     const { id, name, kind, layout, options } = body;
-    if (!name?.trim()) {
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    if (!trimmedName) {
       return NextResponse.json(
         { error: "Block name is required" },
         { status: 400 },
+      );
+    }
+
+    const duplicateBlock = await prisma.themeBlock.findFirst({
+      where: {
+        userId: session.user.id,
+        name: { equals: trimmedName, mode: "insensitive" },
+        ...(id ? { id: { not: id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (duplicateBlock) {
+      return NextResponse.json(
+        { error: "A block with this name already exists." },
+        { status: 409 },
       );
     }
 
@@ -53,7 +84,7 @@ export async function POST(req: NextRequest) {
           .updateMany({
             where: { id, userId: session.user.id },
             data: {
-              name: name.trim(),
+              name: trimmedName,
               kind: kind || "profile",
               layout: layout || "stack",
               options: options || [],
@@ -67,7 +98,7 @@ export async function POST(req: NextRequest) {
       : await prisma.themeBlock.create({
           data: {
             userId: session.user.id,
-            name: name.trim(),
+              name: trimmedName,
             kind: kind || "profile",
             layout: layout || "stack",
             options: options || [],
@@ -78,23 +109,48 @@ export async function POST(req: NextRequest) {
   }
 
   if (body.type === "theme") {
-    const { id, name, accentColor, typography, blockIds } = body;
-    if (!name?.trim()) {
+    const {
+      id,
+      name,
+      accentColor,
+      typography,
+      blockIds,
+      blockEntryIds,
+    } = body;
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    if (!trimmedName) {
       return NextResponse.json(
         { error: "Theme name is required" },
         { status: 400 },
       );
     }
+    const duplicateTheme = await prisma.theme.findFirst({
+      where: {
+        userId: session.user.id,
+        name: { equals: trimmedName, mode: "insensitive" },
+        ...(id ? { id: { not: id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (duplicateTheme) {
+      return NextResponse.json(
+        { error: "A theme with this name already exists." },
+        { status: 409 },
+      );
+    }
+    const normalizedBlockEntryIds =
+      normalizeThemeBlockEntrySelections(blockEntryIds);
 
     const theme = id
       ? await prisma.theme
           .updateMany({
             where: { id, userId: session.user.id },
             data: {
-              name: name.trim(),
+              name: trimmedName,
               accentColor: accentColor || "#4f46e5",
               typography: typography || "Modern Sans",
               blockIds: blockIds || [],
+              blockEntryIds: normalizedBlockEntryIds,
             },
           })
           .then(() =>
@@ -103,10 +159,11 @@ export async function POST(req: NextRequest) {
       : await prisma.theme.create({
           data: {
             userId: session.user.id,
-            name: name.trim(),
+            name: trimmedName,
             accentColor: accentColor || "#4f46e5",
             typography: typography || "Modern Sans",
             blockIds: blockIds || [],
+            blockEntryIds: normalizedBlockEntryIds,
           },
         });
 

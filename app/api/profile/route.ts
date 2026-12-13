@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { sortWorkExperienceByStartDateDesc } from "@/lib/sortWorkExperience";
+import { sortWorkExperienceByCurrentThenStartDate } from "@/lib/sortWorkExperience";
 import { profileSchema } from "@/lib/validations/profile";
 
 export async function GET() {
@@ -27,7 +27,9 @@ export async function GET() {
 
   return NextResponse.json({
     ...profile,
-    workExperience: sortWorkExperienceByStartDateDesc(profile.workExperience),
+    workExperience: sortWorkExperienceByCurrentThenStartDate(
+      profile.workExperience,
+    ),
   });
 }
 
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest) {
     ...profileData
   } = validated.data;
 
-  const sortedWork = sortWorkExperienceByStartDateDesc(workExperience);
+  const sortedWork = sortWorkExperienceByCurrentThenStartDate(workExperience);
   const workRows = sortedWork.map((w) => ({
     company: w.company,
     role: w.role,
@@ -131,7 +133,9 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(
     {
       ...profile,
-      workExperience: sortWorkExperienceByStartDateDesc(profile.workExperience),
+      workExperience: sortWorkExperienceByCurrentThenStartDate(
+        profile.workExperience,
+      ),
     },
     { status: 200 },
   );

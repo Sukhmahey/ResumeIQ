@@ -1,10 +1,16 @@
-/** Newest start date first (standard resume order). Empty dates sort last. */
-export function sortWorkExperienceByStartDateDesc<
-  T extends { startDate: string },
->(items: T[]): T[] {
+/** Current roles first, then earlier start dates; blank dates sort last. */
+export function sortWorkExperienceByCurrentThenStartDate<
+  T extends { startDate?: string | null; current?: boolean },
+>(items: readonly T[]): T[] {
   return [...items].sort((a, b) => {
-    const sa = (a.startDate || "0000-01").trim();
-    const sb = (b.startDate || "0000-01").trim();
-    return sb.localeCompare(sa);
+    if (Boolean(a.current) !== Boolean(b.current)) {
+      return a.current ? -1 : 1;
+    }
+
+    const startA = a.startDate?.trim() ?? "";
+    const startB = b.startDate?.trim() ?? "";
+    if (!startA) return startB ? 1 : 0;
+    if (!startB) return -1;
+    return startA.localeCompare(startB);
   });
 }

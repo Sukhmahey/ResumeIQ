@@ -6,7 +6,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md p-6 sm:p-12 bg-white border border-gray-200 rounded-xl shadow-sm">
         <h1 className="text-2xl font-semibold mb-2">Welcome to ResumeIQ</h1>
         <p className="text-gray-500 mb-8">
-          Sign in to build your AI-powered resume
+          Sign in to build and manage your professional profile
         </p>
 
         <form
@@ -49,7 +49,7 @@ export default function LoginPage() {
         <form
           action={async () => {
             "use server";
-            await signIn("guest", { redirectTo: "/analyzer" });
+            await signIn("guest", { redirectTo: "/profile" });
           }}
         >
           <button

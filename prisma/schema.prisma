@@ -19,8 +19,6 @@ model User {
   accounts      Account[]
   sessions      Session[]
   profile       Profile?
-  analyses      Analysis[]
-  savedJobs     SavedJob[]
 }
 
 model Account {
@@ -127,40 +125,4 @@ model Certification {
   issuer    String
   year      String
   profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-}
-
-model Analysis {
-  id             String   @id @default(cuid())
-  userId         String
-  jobDescription String
-  overallScore   Int
-  resultJson     Json
-  jobTitle       String?
-  company        String?
-  applyUrl       String?
-  source         String?
-  createdAt      DateTime @default(now())
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model SavedJob {
-  id        String    @id @default(cuid())
-  userId    String
-  jobId     String
-  jobData   Json
-  status    String    @default("saved")
-  notes     String?   @db.Text
-  savedAt   DateTime  @default(now())
-  appliedAt DateTime?
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, jobId])
-}
-
-model JobSearchCache {
-  id        String   @id @default(cuid())
-  cacheKey  String   @unique
-  results   Json
-  total     Int      @default(0)
-  createdAt DateTime @default(now())
 }

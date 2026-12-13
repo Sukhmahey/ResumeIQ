@@ -57,7 +57,17 @@ export async function POST(req: NextRequest) {
   } = validated.data;
 
   const sortedWork = sortWorkExperienceByStartDateDesc(workExperience);
-  const educationRows = education.map(({ id, ...e }) => ({
+  const workRows = sortedWork.map((w) => ({
+    company: w.company,
+    role: w.role,
+    city: w.city?.trim() || null,
+    country: w.country?.trim() || null,
+    startDate: w.startDate,
+    endDate: w.endDate?.trim() || null,
+    current: w.current,
+    bullets: w.bullets,
+  }));
+  const educationRows = education.map((e) => ({
     institution: e.institution,
     degree: e.degree,
     field: e.field,
@@ -68,6 +78,18 @@ export async function POST(req: NextRequest) {
     city: e.city?.trim() || null,
     country: e.country?.trim() || null,
   }));
+  const projectRows = (projects ?? []).map((p) => ({
+    name: p.name,
+    description: p.description?.trim() || null,
+    bullets: p.bullets,
+    techStack: p.techStack,
+    url: p.url?.trim() || null,
+  }));
+  const certificationRows = (certifications ?? []).map((c) => ({
+    name: c.name,
+    issuer: c.issuer,
+    year: c.year,
+  }));
 
   const profile = await prisma.profile.upsert({
     where: { userId: session.user.id },
@@ -75,7 +97,7 @@ export async function POST(req: NextRequest) {
       ...profileData,
       workExperience: {
         deleteMany: {},
-        create: sortedWork.map(({ id, ...w }) => w),
+        create: workRows,
       },
       education: {
         deleteMany: {},
@@ -83,22 +105,20 @@ export async function POST(req: NextRequest) {
       },
       projects: {
         deleteMany: {},
-        create: (projects ?? []).map(({ id, ...p }) => p),
+        create: projectRows,
       },
       certifications: {
         deleteMany: {},
-        create: (certifications ?? []).map(({ id, ...c }) => c),
+        create: certificationRows,
       },
     },
     create: {
       userId: session.user.id,
       ...profileData,
-      workExperience: { create: sortedWork.map(({ id, ...w }) => w) },
+      workExperience: { create: workRows },
       education: { create: educationRows },
-      projects: { create: (projects ?? []).map(({ id, ...p }) => p) },
-      certifications: {
-        create: (certifications ?? []).map(({ id, ...c }) => c),
-      },
+      projects: { create: projectRows },
+      certifications: { create: certificationRows },
     },
     include: {
       workExperience: true,

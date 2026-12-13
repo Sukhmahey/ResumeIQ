@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const DASHBOARD_PREFIXES = ["/profile", "/job-search", "/analyzer", "/history"];
+const DASHBOARD_PREFIXES = ["/profile"];
 const AUTH_PREFIXES = ["/login", "/register"];
 
 function hasSessionToken(req: NextRequest): boolean {
@@ -15,7 +15,7 @@ export function middleware(req: NextRequest) {
   const isLoggedIn = hasSessionToken(req);
 
   if (pathname === "/") {
-    const dest = isLoggedIn ? "/analyzer" : "/login";
+    const dest = isLoggedIn ? "/profile" : "/login";
     return NextResponse.redirect(new URL(dest, req.url));
   }
 

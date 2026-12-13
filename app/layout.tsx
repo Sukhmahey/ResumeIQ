@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "ResumeIQ",
-  description: "AI-powered resume optimization and job search for Canada",
+  description: "Build and manage your professional profile",
 };
 
 export default function RootLayout({

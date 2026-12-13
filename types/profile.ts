@@ -40,18 +40,6 @@ export interface Certification {
   year: string;
 }
 
-export interface ResumePersonalInfo {
-  fullName: string;
-  email: string;
-  phone: string;
-  city: string;
-  province: string;
-  country: string;
-  linkedin: string;
-  github: string;
-  portfolio: string;
-}
-
 export interface UserProfile {
   fullName: string;
   email: string;

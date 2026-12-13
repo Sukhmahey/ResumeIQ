@@ -43,6 +43,12 @@ Required:
 - `AUTH_GITHUB_ID`
 - `AUTH_GITHUB_SECRET`
 
+Optional for job description analysis:
+
+- `QWEN_API_BASE_URL` - OpenAI-compatible Qwen API base URL. For local Ollama, use `http://localhost:11434/v1`; the app uses Ollama's native API with thinking disabled on port `11434`.
+- `QWEN_API_KEY` - API key for the configured endpoint, if required
+- `QWEN_MODEL` - Model identifier; defaults to `qwen3:4b` on Ollama port `11434`, otherwise `Qwen/Qwen3-4B-Instruct-2507`
+
 ## Main profile files
 
 - Profile UI: `app/(dashboard)/profile/page.tsx`

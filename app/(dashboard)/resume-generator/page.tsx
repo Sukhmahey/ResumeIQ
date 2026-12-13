@@ -7,6 +7,7 @@ import {
   normalizeThemeBlockEntrySelections,
   type ThemeBlockEntrySelections,
 } from "@/lib/themeEntries";
+import type { JobDescriptionAnalysis } from "@/lib/jobDescriptionAnalysis";
 
 interface ProfileOption {
   key: string;
@@ -201,6 +202,65 @@ function formatFont(typography: string) {
     : 'Arial, Helvetica, sans-serif';
 }
 
+function EditableAnalysisList({
+  label,
+  items,
+  onChange,
+}: {
+  label: string;
+  items: string[];
+  onChange: (items: string[]) => void;
+}) {
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold text-slate-800">{label}</h3>
+        <button
+          type="button"
+          onClick={() => onChange([...items, ""])}
+          className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
+        >
+          Add item
+        </button>
+      </div>
+      {items.length ? (
+        <div className="space-y-2">
+          {items.map((item, index) => (
+            <div key={`${label}-${index}`} className="flex items-center gap-2">
+              <input
+                aria-label={`${label} item ${index + 1}`}
+                value={item}
+                onChange={(event) =>
+                  onChange(
+                    items.map((currentItem, currentIndex) =>
+                      currentIndex === index
+                        ? event.target.value
+                        : currentItem,
+                    ),
+                  )
+                }
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+              />
+              <button
+                type="button"
+                aria-label={`Remove ${label.toLowerCase()} item ${index + 1}`}
+                onClick={() =>
+                  onChange(items.filter((_, itemIndex) => itemIndex !== index))
+                }
+                className="rounded-lg px-2 py-2 text-sm text-slate-400 hover:bg-red-50 hover:text-red-600"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500">None specified.</p>
+      )}
+    </section>
+  );
+}
+
 export default function ResumeGeneratorPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -209,6 +269,12 @@ export default function ResumeGeneratorPage() {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [selectedThemeId, setSelectedThemeId] = useState("");
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
+  const [jobDescription, setJobDescription] = useState("");
+  const [previewVisible, setPreviewVisible] = useState(true);
+  const [analysis, setAnalysis] = useState<JobDescriptionAnalysis | null>(null);
+  const [analysisError, setAnalysisError] = useState("");
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -250,6 +316,17 @@ export default function ResumeGeneratorPage() {
     void load();
   }, []);
 
+  useEffect(() => {
+    if (!isAnalysisModalOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsAnalysisModalOpen(false);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isAnalysisModalOpen]);
+
   const selectedTheme = themes.find((theme) => theme.id === selectedThemeId);
   const themeBlocks = (selectedTheme?.blockIds ?? [])
     .map((id) => blocks.find((block) => block.id === id))
@@ -286,6 +363,50 @@ export default function ResumeGeneratorPage() {
     );
   };
 
+  const analyzeJobDescription = async () => {
+    const description = jobDescription.trim();
+    if (!description || isAnalyzing) return;
+
+    setIsAnalyzing(true);
+    setAnalysisError("");
+    setAnalysis(null);
+    try {
+      const response = await fetch("/api/resume-generator/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobDescription: description }),
+      });
+      const data = (await response.json()) as {
+        analysis?: JobDescriptionAnalysis;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to analyze the job description.");
+      }
+      if (!data.analysis) {
+        throw new Error("The analysis response was empty.");
+      }
+      setAnalysis(data.analysis);
+    } catch (error) {
+      setAnalysisError(
+        error instanceof Error
+          ? error.message
+          : "Unable to analyze the job description.",
+      );
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const updateAnalysisField = <K extends keyof JobDescriptionAnalysis,>(
+    field: K,
+    value: JobDescriptionAnalysis[K],
+  ) => {
+    setAnalysis((current) =>
+      current ? { ...current, [field]: value } : current,
+    );
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-64 items-center justify-center text-sm text-slate-400">
@@ -314,9 +435,45 @@ export default function ResumeGeneratorPage() {
         </p>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div>
+      <div className="mb-3 flex justify-end">
+        <button
+          type="button"
+          aria-controls="resume-preview"
+          aria-expanded={previewVisible}
+          onClick={() => setPreviewVisible((visible) => !visible)}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+        >
+          <svg
+            aria-hidden="true"
+            className="h-4 w-4 transition-transform duration-500"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d={
+                previewVisible
+                  ? "M15 18l-6-6 6-6"
+                  : "M9 18l6-6-6-6"
+              }
+            />
+          </svg>
+          {previewVisible ? "Hide preview" : "Show preview"}
+        </button>
+      </div>
+
+      <div
+        className={`grid items-start gap-6 transition-[grid-template-columns] duration-500 ease-in-out ${
+          previewVisible
+            ? "grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]"
+            : "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_0fr]"
+        }`}
+      >
+        <aside className="space-y-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <label
               htmlFor="resume-theme"
               className="mb-2 block text-sm font-semibold text-slate-800"
@@ -343,7 +500,7 @@ export default function ResumeGeneratorPage() {
             )}
           </div>
 
-          <details className="group border-t border-slate-100 pt-4">
+          <details className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
               <span className="text-sm font-semibold text-slate-800">
                 Resume blocks
@@ -403,7 +560,15 @@ export default function ResumeGeneratorPage() {
           </details>
         </aside>
 
-        <section className="min-w-0">
+        <section
+          id="resume-preview"
+          aria-hidden={!previewVisible}
+          className={`min-w-0 overflow-hidden transition-all duration-500 ease-in-out ${
+            previewVisible
+              ? "translate-x-0 opacity-100"
+              : "pointer-events-none hidden translate-x-full opacity-0 lg:block"
+          }`}
+        >
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-slate-800">Preview</h2>
@@ -626,6 +791,207 @@ export default function ResumeGeneratorPage() {
           </div>
         </section>
       </div>
+
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <label
+          htmlFor="job-description"
+          className="mb-2 block text-sm font-semibold text-slate-800"
+        >
+          Job description
+        </label>
+        <textarea
+          id="job-description"
+          rows={6}
+          maxLength={30_000}
+          disabled={isAnalyzing}
+          value={jobDescription}
+          onChange={(event) => {
+            setJobDescription(event.target.value);
+            setAnalysis(null);
+            setAnalysisError("");
+            setIsAnalysisModalOpen(false);
+          }}
+          placeholder="Paste the job description here..."
+          className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+        />
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => void analyzeJobDescription()}
+            disabled={!jobDescription.trim() || isAnalyzing}
+            className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isAnalyzing ? "Analyzing…" : "Analyze"}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+          >
+            AI Generate
+          </button>
+          {analysis && (
+            <button
+              type="button"
+              onClick={() => setIsAnalysisModalOpen(true)}
+              className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700"
+            >
+              View analysis result
+            </button>
+          )}
+        </div>
+        {analysisError && (
+          <p
+            role="alert"
+            className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
+            {analysisError}
+          </p>
+        )}
+      </section>
+
+      {isAnalysisModalOpen && analysis && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="job-analysis-title"
+            className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div>
+                <h2
+                  id="job-analysis-title"
+                  className="text-lg font-semibold text-slate-900"
+                >
+                  Job description analysis
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Analysis by Qwen3-4B-Instruct
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAnalysisModalOpen(false)}
+                aria-label="Close analysis"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <svg
+                  aria-hidden="true"
+                  className="h-5 w-5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M6 6l12 12M18 6L6 18"
+                  />
+                </svg>
+              </button>
+            </header>
+            <div className="max-h-[75vh] space-y-5 overflow-y-auto p-5 sm:p-6">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl bg-slate-50 p-4">
+                  <label
+                    htmlFor="analysis-company"
+                    className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+                  >
+                    Company
+                  </label>
+                  <input
+                    id="analysis-company"
+                    value={analysis.companyName}
+                    onChange={(event) =>
+                      updateAnalysisField("companyName", event.target.value)
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                  />
+                </div>
+                <div className="rounded-xl bg-slate-50 p-4">
+                  <label
+                    htmlFor="analysis-role"
+                    className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+                  >
+                    Role
+                  </label>
+                  <input
+                    id="analysis-role"
+                    value={analysis.jobTitle}
+                    onChange={(event) =>
+                      updateAnalysisField("jobTitle", event.target.value)
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="analysis-seniority"
+                  className="mb-1 block text-sm font-semibold text-slate-800"
+                >
+                  Seniority
+                </label>
+                <input
+                  id="analysis-seniority"
+                  value={analysis.seniority}
+                  onChange={(event) =>
+                    updateAnalysisField("seniority", event.target.value)
+                  }
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <section>
+                <label
+                  htmlFor="analysis-summary"
+                  className="mb-1 block text-sm font-semibold text-slate-800"
+                >
+                  Summary
+                </label>
+                <textarea
+                  id="analysis-summary"
+                  rows={4}
+                  value={analysis.summary}
+                  onChange={(event) =>
+                    updateAnalysisField("summary", event.target.value)
+                  }
+                  className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                />
+              </section>
+
+              <EditableAnalysisList
+                label="Required skills"
+                items={analysis.requiredSkills}
+                onChange={(items) =>
+                  updateAnalysisField("requiredSkills", items)
+                }
+              />
+              <EditableAnalysisList
+                label="Key responsibilities"
+                items={analysis.responsibilities}
+                onChange={(items) =>
+                  updateAnalysisField("responsibilities", items)
+                }
+              />
+              <EditableAnalysisList
+                label="Preferred qualifications"
+                items={analysis.preferredQualifications}
+                onChange={(items) =>
+                  updateAnalysisField("preferredQualifications", items)
+                }
+              />
+              <EditableAnalysisList
+                label="Keywords"
+                items={analysis.keywords}
+                onChange={(items) => updateAnalysisField("keywords", items)}
+              />
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

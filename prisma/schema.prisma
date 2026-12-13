@@ -19,6 +19,8 @@ model User {
   accounts      Account[]
   sessions      Session[]
   profile       Profile?
+  themeBlocks   ThemeBlock[]
+  themes        Theme[]
 }
 
 model Account {
@@ -125,4 +127,32 @@ model Certification {
   issuer    String
   year      String
   profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+model ThemeBlock {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  kind      String
+  layout    String
+  options   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Theme {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  accentColor String
+  typography  String
+  blockIds    Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

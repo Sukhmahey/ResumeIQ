@@ -42,7 +42,9 @@ export default function LoginPage() {
             <div className="w-full border-t border-gray-200" />
           </div>
           <div className="relative flex justify-center text-xs">
-            <span className="bg-white px-3 text-gray-400 uppercase tracking-wide">or</span>
+            <span className="bg-white px-3 text-gray-400 uppercase tracking-wide">
+              or
+            </span>
           </div>
         </div>
 
@@ -60,8 +62,8 @@ export default function LoginPage() {
           </button>
         </form>
         <p className="text-xs text-gray-400 text-center mt-3">
-          Guest mode uses a sample profile — perfect for recruiters or quick testing.
-          No sign-up required.
+          Guest mode uses a sample profile — perfect for recruiters or quick
+          testing. No sign-up required.
         </p>
       </div>
     </div>

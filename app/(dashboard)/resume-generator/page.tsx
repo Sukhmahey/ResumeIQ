@@ -343,45 +343,64 @@ export default function ResumeGeneratorPage() {
             )}
           </div>
 
-          <div className="border-t border-slate-100 pt-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-800">
+          <details className="group border-t border-slate-100 pt-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+              <span className="text-sm font-semibold text-slate-800">
                 Resume blocks
-              </h2>
-              <span className="text-xs text-slate-400">
-                {previewBlocks.length} selected
               </span>
+              <span className="flex items-center gap-2">
+                <span className="text-xs text-slate-400">
+                  {previewBlocks.length} selected
+                </span>
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="m6 9 6 6 6-6"
+                  />
+                </svg>
+              </span>
+            </summary>
+            <div className="pt-3">
+              {themeBlocks.length ? (
+                <div className="space-y-1">
+                  {themeBlocks.map((block) => (
+                    <label
+                      key={block.id}
+                      className="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2.5 transition hover:bg-slate-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedBlockIds.includes(block.id)}
+                        onChange={() => toggleBlock(block.id)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-slate-700">
+                          {block.name}
+                        </span>
+                        <span className="mt-0.5 block text-xs capitalize text-slate-400">
+                          {block.kind}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
+                  This theme has no available blocks. Add blocks in Theme
+                  Builder.
+                </p>
+              )}
             </div>
-            {themeBlocks.length ? (
-              <div className="space-y-1">
-                {themeBlocks.map((block) => (
-                  <label
-                    key={block.id}
-                    className="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2.5 transition hover:bg-slate-50"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedBlockIds.includes(block.id)}
-                      onChange={() => toggleBlock(block.id)}
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium text-slate-700">
-                        {block.name}
-                      </span>
-                      <span className="mt-0.5 block text-xs capitalize text-slate-400">
-                        {block.kind}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
-                This theme has no available blocks. Add blocks in Theme Builder.
-              </p>
-            )}
-          </div>
+          </details>
         </aside>
 
         <section className="min-w-0">

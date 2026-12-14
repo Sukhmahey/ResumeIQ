@@ -270,7 +270,7 @@ export default function ResumeGeneratorPage() {
   const [selectedThemeId, setSelectedThemeId] = useState("");
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
   const [jobDescription, setJobDescription] = useState("");
-  const [previewVisible, setPreviewVisible] = useState(true);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [analysis, setAnalysis] = useState<JobDescriptionAnalysis | null>(null);
   const [analysisError, setAnalysisError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -425,6 +425,63 @@ export default function ResumeGeneratorPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl">
+      <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <label
+          htmlFor="job-description"
+          className="mb-2 block text-sm font-semibold text-slate-800"
+        >
+          Job description
+        </label>
+        <textarea
+          id="job-description"
+          rows={6}
+          maxLength={30_000}
+          disabled={isAnalyzing}
+          value={jobDescription}
+          onChange={(event) => {
+            setJobDescription(event.target.value);
+            setAnalysis(null);
+            setAnalysisError("");
+            setIsAnalysisModalOpen(false);
+          }}
+          placeholder="Paste the job description here..."
+          className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+        />
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => void analyzeJobDescription()}
+            disabled={!jobDescription.trim() || isAnalyzing}
+            className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isAnalyzing ? "Analyzing…" : "Analyze"}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+          >
+            AI Generate
+          </button>
+          {analysis && (
+            <button
+              type="button"
+              onClick={() => setIsAnalysisModalOpen(true)}
+              className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700"
+            >
+              View analysis result
+            </button>
+          )}
+        </div>
+        {analysisError && (
+          <p
+            role="alert"
+            className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
+            {analysisError}
+          </p>
+        )}
+      </section>
+
       <div className="mb-6">
         <p className="mb-1 text-sm font-medium text-indigo-600">Your resume</p>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">
@@ -438,40 +495,15 @@ export default function ResumeGeneratorPage() {
       <div className="mb-3 flex justify-end">
         <button
           type="button"
-          aria-controls="resume-preview"
-          aria-expanded={previewVisible}
-          onClick={() => setPreviewVisible((visible) => !visible)}
+          aria-haspopup="dialog"
+          onClick={() => setIsPreviewOpen(true)}
           className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
         >
-          <svg
-            aria-hidden="true"
-            className="h-4 w-4 transition-transform duration-500"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d={
-                previewVisible
-                  ? "M15 18l-6-6 6-6"
-                  : "M9 18l6-6-6-6"
-              }
-            />
-          </svg>
-          {previewVisible ? "Hide preview" : "Show preview"}
+          Preview resume
         </button>
       </div>
 
-      <div
-        className={`grid items-start gap-6 transition-[grid-template-columns] duration-500 ease-in-out ${
-          previewVisible
-            ? "grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]"
-            : "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_0fr]"
-        }`}
-      >
+      <div className="space-y-5">
         <aside className="space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <label
@@ -560,18 +592,22 @@ export default function ResumeGeneratorPage() {
           </details>
         </aside>
 
-        <section
-          id="resume-preview"
-          aria-hidden={!previewVisible}
-          className={`min-w-0 overflow-hidden transition-all duration-500 ease-in-out ${
-            previewVisible
-              ? "translate-x-0 opacity-100"
-              : "pointer-events-none hidden translate-x-full opacity-0 lg:block"
-          }`}
-        >
-          <div className="mb-3 flex items-center justify-between">
+        {isPreviewOpen && (
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="resume-preview-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          >
+            <div className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-slate-800">Preview</h2>
+              <h2
+                id="resume-preview-title"
+                className="text-sm font-semibold text-slate-800"
+              >
+                Preview
+              </h2>
               <p className="mt-0.5 text-xs text-slate-400">
                 Updates as you select blocks
               </p>
@@ -585,15 +621,36 @@ export default function ResumeGeneratorPage() {
                 {selectedTheme.name}
               </span>
             )}
-          </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewOpen(false)}
+                  aria-label="Close resume preview"
+                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M6 6l12 12M18 6L6 18"
+                    />
+                  </svg>
+                </button>
+              </div>
 
-          <div className="overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3 sm:p-6">
-            <article
-              className="mx-auto min-h-[1020px] w-full max-w-[760px] bg-white px-7 py-9 text-slate-900 shadow-md sm:px-12 sm:py-12"
-              style={{
-                fontFamily: formatFont(selectedTheme?.typography ?? ""),
-              }}
-            >
+              <div className="overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3 sm:p-6">
+                <article
+                  className="mx-auto min-h-[1020px] w-full max-w-[760px] bg-white px-7 py-9 text-slate-900 shadow-md sm:px-12 sm:py-12"
+                  style={{
+                    fontFamily: formatFont(selectedTheme?.typography ?? ""),
+                  }}
+                >
               {previewBlocks.length ? (
                 <div className="space-y-5">
                   {previewBlocks.map((block) => (
@@ -787,67 +844,12 @@ export default function ResumeGeneratorPage() {
                   </p>
                 </div>
               )}
-            </article>
-          </div>
-        </section>
-      </div>
-
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <label
-          htmlFor="job-description"
-          className="mb-2 block text-sm font-semibold text-slate-800"
-        >
-          Job description
-        </label>
-        <textarea
-          id="job-description"
-          rows={6}
-          maxLength={30_000}
-          disabled={isAnalyzing}
-          value={jobDescription}
-          onChange={(event) => {
-            setJobDescription(event.target.value);
-            setAnalysis(null);
-            setAnalysisError("");
-            setIsAnalysisModalOpen(false);
-          }}
-          placeholder="Paste the job description here..."
-          className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
-        />
-        <div className="mt-3 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => void analyzeJobDescription()}
-            disabled={!jobDescription.trim() || isAnalyzing}
-            className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isAnalyzing ? "Analyzing…" : "Analyze"}
-          </button>
-          <button
-            type="button"
-            className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
-          >
-            AI Generate
-          </button>
-          {analysis && (
-            <button
-              type="button"
-              onClick={() => setIsAnalysisModalOpen(true)}
-              className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700"
-            >
-              View analysis result
-            </button>
-          )}
-        </div>
-        {analysisError && (
-          <p
-            role="alert"
-            className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
-          >
-            {analysisError}
-          </p>
+                </article>
+              </div>
+            </div>
+          </section>
         )}
-      </section>
+      </div>
 
       {isAnalysisModalOpen && analysis && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">

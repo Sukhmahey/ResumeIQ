@@ -49,6 +49,12 @@ Optional for job description analysis:
 - `QWEN_API_KEY` - API key for the configured endpoint, if required
 - `QWEN_MODEL` - Model identifier; defaults to `qwen3:4b` on Ollama port `11434`, otherwise `Qwen/Qwen3-4B-Instruct-2507`
 
+Optional for the paid summary rewrite (Groq). Skills are reordered locally, and experience bullets use the local Qwen endpoint above. There is no second Groq model.
+
+- `GROQ_API_KEY` - Groq API key used only by summary generation
+- `GROQ_API_BASE_URL` - Optional OpenAI-compatible base URL; defaults to `https://api.groq.com/openai/v1`
+- `GROQ_MODEL` - Optional summary model; defaults to `openai/gpt-oss-120b`
+
 ## Main profile files
 
 - Profile UI: `app/(dashboard)/profile/page.tsx`

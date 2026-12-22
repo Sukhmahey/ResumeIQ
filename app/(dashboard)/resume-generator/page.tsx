@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getSelectedProfileEntries,
   isMultiEntryProfileField,
@@ -13,6 +13,10 @@ import {
   type GenerationPatch,
   type GenerationScope,
 } from "@/lib/resumeGeneration";
+import {
+  coverLetterDownloadFilename,
+  resumeDownloadFilename,
+} from "@/lib/resumeDownloadName";
 
 interface ProfileOption {
   key: string;
@@ -409,7 +413,6 @@ const textareaClassName =
 export default function ResumeGeneratorPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [profile, setProfile] = useState<ProfileData | null>(null);
   const [editableProfile, setEditableProfile] = useState<ProfileData | null>(
     null,
   );
@@ -420,6 +423,14 @@ export default function ResumeGeneratorPage() {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
+  const [coverLetter, setCoverLetter] = useState<string | null>(null);
+  const [isCoverLetterOpen, setIsCoverLetterOpen] = useState(false);
+  const [isWritingCoverLetter, setIsWritingCoverLetter] = useState(false);
+  const [coverLetterError, setCoverLetterError] = useState("");
+  const [isDownloadingCoverLetter, setIsDownloadingCoverLetter] =
+    useState(false);
+  const [coverLetterCopied, setCoverLetterCopied] = useState(false);
+  const coverLetterWriteLock = useRef(false);
   const [analysis, setAnalysis] = useState<JobDescriptionAnalysis | null>(null);
   const [analysisError, setAnalysisError] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -456,7 +467,6 @@ export default function ResumeGeneratorPage() {
         const normalizedProfile = data.profile
           ? ensureWorkExperienceIds(data.profile)
           : null;
-        setProfile(normalizedProfile);
         setEditableProfile(
           normalizedProfile ? cloneProfile(normalizedProfile) : null,
         );
@@ -480,17 +490,21 @@ export default function ResumeGeneratorPage() {
   }, []);
 
   useEffect(() => {
-    if (!isAnalysisModalOpen && !isPreviewOpen) return;
+    if (!isAnalysisModalOpen && !isPreviewOpen && !isCoverLetterOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (isCoverLetterOpen) {
+        setIsCoverLetterOpen(false);
+        return;
+      }
       if (isAnalysisModalOpen) setIsAnalysisModalOpen(false);
       if (isPreviewOpen) setIsPreviewOpen(false);
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isAnalysisModalOpen, isPreviewOpen]);
+  }, [isAnalysisModalOpen, isPreviewOpen, isCoverLetterOpen]);
 
   const selectedTheme = themes.find((theme) => theme.id === selectedThemeId);
   const themeBlocks = (selectedTheme?.blockIds ?? [])
@@ -556,11 +570,18 @@ export default function ResumeGeneratorPage() {
       ? computeAtsKeywordMatch(effectiveResumeText, atsTargetKeywords)
       : null;
 
+  const isGenerating = generatingScope !== null;
   const canGenerate =
     Boolean(jobDescription.trim() || analysis) &&
     Boolean(workingProfile) &&
-    !isAnalyzing;
-  const isGenerating = generatingScope !== null;
+    !isAnalyzing &&
+    !isWritingCoverLetter;
+  const canWriteCoverLetter =
+    Boolean(workingProfile) &&
+    Boolean(jobDescription.trim() || analysis) &&
+    !isAnalyzing &&
+    !isGenerating &&
+    !isWritingCoverLetter;
 
   const selectTheme = (themeId: string) => {
     setSelectedThemeId(themeId);
@@ -708,7 +729,15 @@ export default function ResumeGeneratorPage() {
 
   const generateScoped = async (scope: GenerationScope) => {
     const description = jobDescription.trim();
-    if ((!description && !analysis) || !workingProfile || isGenerating) return;
+    if (
+      (!description && !analysis) ||
+      !workingProfile ||
+      isGenerating ||
+      isAnalyzing ||
+      isWritingCoverLetter
+    ) {
+      return;
+    }
 
     const key = scopeKey(scope);
     setGeneratingScope(key);
@@ -833,6 +862,26 @@ export default function ResumeGeneratorPage() {
     setIsDownloading(true);
     setDownloadError("");
     try {
+      const named = (value?: string | null) => {
+        const trimmed = value?.trim() ?? "";
+        return trimmed && trimmed.toLowerCase() !== "not specified" ? trimmed : "";
+      };
+      let company = named(analysis?.companyName);
+      let role = named(analysis?.jobTitle);
+      if (!company || !role) {
+        const description = jobDescription.trim();
+        if (!description) {
+          throw new Error(
+            "Paste a job description so the file can be named from the company and role.",
+          );
+        }
+        const nextAnalysis = await requestAnalysis(description);
+        setAnalysis(nextAnalysis);
+        company = named(nextAnalysis.companyName) || company;
+        role = named(nextAnalysis.jobTitle) || role;
+      }
+      const filename = resumeDownloadFilename(company, role);
+
       const response = await fetch("/api/resume-generator/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -859,6 +908,7 @@ export default function ResumeGeneratorPage() {
             "certifications",
             workingProfile.certifications,
           ),
+          filename,
         }),
       });
       if (!response.ok) {
@@ -869,9 +919,6 @@ export default function ResumeGeneratorPage() {
       }
 
       const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition") ?? "";
-      const filenameMatch = /filename="([^"]+)"/.exec(disposition);
-      const filename = filenameMatch?.[1] || "Resume-Resume.pdf";
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -891,12 +938,143 @@ export default function ResumeGeneratorPage() {
     }
   };
 
-  const resetEditableProfile = () => {
-    if (!profile) return;
-    setEditableProfile(cloneProfile(profile));
-    setGeneratedModel("");
-    setGenerationError("");
-    setAiMissingKeywords([]);
+  const openCoverLetter = () => {
+    if (coverLetter !== null) {
+      setCoverLetterError("");
+      setIsCoverLetterOpen(true);
+      return;
+    }
+    void generateCoverLetter();
+  };
+
+  const generateCoverLetter = async () => {
+    if (
+      coverLetterWriteLock.current ||
+      !workingProfile ||
+      isWritingCoverLetter ||
+      isAnalyzing ||
+      isGenerating
+    ) {
+      return;
+    }
+    const description = jobDescription.trim();
+    if (!analysis && !description) return;
+
+    coverLetterWriteLock.current = true;
+    setIsWritingCoverLetter(true);
+    setCoverLetterError("");
+    setCoverLetterCopied(false);
+    setIsCoverLetterOpen(true);
+    try {
+      let activeAnalysis = analysis;
+      if (!activeAnalysis) {
+        activeAnalysis = await requestAnalysis(description);
+        setAnalysis(activeAnalysis);
+      }
+
+      const response = await fetch("/api/resume-generator/cover-letter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          analysis: activeAnalysis,
+          profile: {
+            fullName: workingProfile.fullName ?? "",
+            skills: (workingProfile.skills ?? [])
+              .map((skill) => skill.trim())
+              .filter(Boolean),
+            workExperience: allWorkExperienceWithIds.map(({ id, job }) => ({
+              id,
+              company: job.company ?? "",
+              role: job.role ?? "",
+              startDate: job.startDate ?? "",
+              endDate: job.endDate ?? "",
+              current: Boolean(job.current),
+              bullets: (job.bullets ?? [])
+                .map((bullet) => bullet.trim())
+                .filter(Boolean),
+            })),
+          },
+        }),
+      });
+      const data = (await response.json()) as {
+        letter?: string;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to write the cover letter.");
+      }
+      if (!data.letter?.trim()) {
+        throw new Error("The cover letter response was empty.");
+      }
+      setCoverLetter(data.letter.trim());
+    } catch (error) {
+      setCoverLetterError(
+        error instanceof Error
+          ? error.message
+          : "Unable to write the cover letter.",
+      );
+    } finally {
+      coverLetterWriteLock.current = false;
+      setIsWritingCoverLetter(false);
+    }
+  };
+
+  const copyCoverLetter = async () => {
+    if (!coverLetter?.trim()) return;
+    try {
+      await navigator.clipboard.writeText(coverLetter);
+      setCoverLetterCopied(true);
+      window.setTimeout(() => setCoverLetterCopied(false), 2_000);
+    } catch {
+      setCoverLetterError("Unable to copy the cover letter.");
+    }
+  };
+
+  const downloadCoverLetterPdf = async () => {
+    const letter = coverLetter?.trim() ?? "";
+    if (!letter || isDownloadingCoverLetter) return;
+
+    setIsDownloadingCoverLetter(true);
+    setCoverLetterError("");
+    try {
+      const filename = coverLetterDownloadFilename(
+        analysis?.companyName ?? "",
+        analysis?.jobTitle ?? "",
+      );
+      const response = await fetch("/api/resume-generator/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "cover-letter",
+          letter,
+          filename,
+        }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Unable to build the cover letter PDF.");
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setCoverLetterError(
+        error instanceof Error
+          ? error.message
+          : "Unable to build the cover letter PDF.",
+      );
+    } finally {
+      setIsDownloadingCoverLetter(false);
+    }
   };
 
   const updateAnalysisField = <K extends keyof JobDescriptionAnalysis,>(
@@ -953,7 +1131,7 @@ export default function ResumeGeneratorPage() {
               id="job-description"
               rows={12}
               maxLength={30_000}
-              disabled={isAnalyzing || isGenerating}
+              disabled={isAnalyzing || isGenerating || isWritingCoverLetter}
               value={jobDescription}
               onChange={(event) => {
                 setJobDescription(event.target.value);
@@ -961,6 +1139,10 @@ export default function ResumeGeneratorPage() {
                 setAnalysisError("");
                 setGenerationError("");
                 setIsAnalysisModalOpen(false);
+                setCoverLetter(null);
+                setCoverLetterError("");
+                setCoverLetterCopied(false);
+                setIsCoverLetterOpen(false);
               }}
               placeholder="Paste the job description here..."
               className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
@@ -969,7 +1151,12 @@ export default function ResumeGeneratorPage() {
               <button
                 type="button"
                 onClick={() => void analyzeJobDescription()}
-                disabled={!jobDescription.trim() || isAnalyzing || isGenerating}
+                disabled={
+                  !jobDescription.trim() ||
+                  isAnalyzing ||
+                  isGenerating ||
+                  isWritingCoverLetter
+                }
                 className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isAnalyzing ? "Analyzing…" : "Analyze"}
@@ -1068,19 +1255,17 @@ export default function ResumeGeneratorPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={resetEditableProfile}
-                disabled={!profile}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-haspopup="dialog"
+                aria-expanded={isCoverLetterOpen}
+                onClick={openCoverLetter}
+                disabled={
+                  coverLetter === null
+                    ? !canWriteCoverLetter
+                    : isWritingCoverLetter
+                }
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Reset
-              </button>
-              <button
-                type="button"
-                onClick={() => void downloadPdf()}
-                disabled={!workingProfile || isDownloading}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isDownloading ? "Building PDF…" : "Download PDF"}
+                {isWritingCoverLetter ? "Writing…" : "Cover letter"}
               </button>
               <button
                 type="button"
@@ -1093,14 +1278,6 @@ export default function ResumeGeneratorPage() {
               </button>
             </div>
           </div>
-          {downloadError && (
-            <p
-              role="alert"
-              className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
-            >
-              {downloadError}
-            </p>
-          )}
 
           {!workingProfile ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
@@ -1698,6 +1875,14 @@ export default function ResumeGeneratorPage() {
                 )}
                 <button
                   type="button"
+                  onClick={() => void downloadPdf()}
+                  disabled={!workingProfile || isDownloading}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isDownloading ? "Building PDF…" : "Download PDF"}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setIsPreviewOpen(false)}
                   aria-label="Close resume preview"
                   className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
@@ -1719,6 +1904,14 @@ export default function ResumeGeneratorPage() {
                 </button>
               </div>
             </header>
+            {downloadError && (
+              <p
+                role="alert"
+                className="border-b border-red-100 bg-red-50 px-5 py-2 text-sm text-red-700 sm:px-6"
+              >
+                {downloadError}
+              </p>
+            )}
 
             <div className="max-h-[80vh] overflow-y-auto p-4 sm:p-6">
               <div className="overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-3 sm:p-6">
@@ -1936,6 +2129,110 @@ export default function ResumeGeneratorPage() {
                   )}
                 </article>
               </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {isCoverLetterOpen && (
+        <div
+          onClick={() => setIsCoverLetterOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cover-letter-title"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+              <h2
+                id="cover-letter-title"
+                className="text-sm font-semibold text-slate-800"
+              >
+                Cover letter
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copyCoverLetter()}
+                  disabled={!coverLetter?.trim() || isWritingCoverLetter}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {coverLetterCopied ? "Copied" : "Copy"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void downloadCoverLetterPdf()}
+                  disabled={
+                    !coverLetter?.trim() ||
+                    isDownloadingCoverLetter ||
+                    isWritingCoverLetter
+                  }
+                  className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isDownloadingCoverLetter ? "Building PDF…" : "Download PDF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void generateCoverLetter()}
+                  disabled={!canWriteCoverLetter}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isWritingCoverLetter ? "Writing…" : "Regenerate"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsCoverLetterOpen(false)}
+                  aria-label="Close cover letter"
+                  className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M6 6l12 12M18 6L6 18"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </header>
+            <div className="space-y-3 p-5 sm:p-6">
+              {isWritingCoverLetter && (
+                <p className="text-sm text-slate-500">
+                  {coverLetter
+                    ? "Writing a new cover letter…"
+                    : "Writing your cover letter…"}
+                </p>
+              )}
+              {coverLetterError && (
+                <p
+                  role="alert"
+                  className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
+                  {coverLetterError}
+                </p>
+              )}
+              <textarea
+                id="cover-letter-text"
+                aria-label="Cover letter"
+                rows={14}
+                value={coverLetter ?? ""}
+                disabled={isWritingCoverLetter}
+                onChange={(event) => {
+                  setCoverLetter(event.target.value);
+                  setCoverLetterCopied(false);
+                }}
+                className={textareaClassName}
+              />
             </div>
           </section>
         </div>

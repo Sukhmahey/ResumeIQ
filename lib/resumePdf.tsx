@@ -25,6 +25,7 @@ export const resumePdfProfileSchema = z.object({
   portfolio: optionalText,
   summary: optionalText,
   headline: z.string().max(300).optional(),
+  filename: z.string().trim().max(120).optional(),
   skills: z.array(z.string().max(120)).max(80).optional().default([]),
   workExperience: z
     .array(
@@ -241,18 +242,6 @@ function sortRoles<T extends { startDate?: string | null; current?: boolean | nu
     if (!startB) return -1;
     return startB.localeCompare(startA);
   });
-}
-
-export function resumePdfFilename(fullName?: string | null): string {
-  const ascii = clean(fullName)
-    .normalize("NFKD")
-    .replace(/[^\x20-\x7E]/g, "")
-    .replace(/[\\/:*?"<>|]+/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 60);
-  return `${ascii || "Resume"}-Resume.pdf`;
 }
 
 function Section({

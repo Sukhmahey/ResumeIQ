@@ -250,3 +250,263 @@ export function prioritizeSkills(
 
   return { skills: ordered, missingKeywords: coverage.missing };
 }
+
+const SUMMARY_SKILL_LIMIT = 8;
+const SUMMARY_RESPONSIBILITY_LIMIT = 4;
+const SUMMARY_BULLET_LIMIT = 2;
+
+export interface JobTargetFacts {
+  company: string;
+  jobTitle: string;
+  seniority: string;
+  roleFocus: string;
+  responsibilities: string[];
+  requiredSkills: string[];
+}
+
+export interface SummaryPromptFacts extends JobTargetFacts {
+  currentSummary: string;
+  skills: string[];
+  role: string;
+  employer: string;
+  proofBullets: string[];
+}
+
+function statedFact(value: string): string {
+  const trimmed = normalizeWhitespace(value);
+  if (!trimmed || trimmed.toLowerCase() === "not specified") return "";
+  return trimmed;
+}
+
+function overlapScore(text: string, keywords: readonly string[]): number {
+  let score = 0;
+  for (const keyword of keywords) {
+    if (
+      keywordAppearsIn(text, keyword) ||
+      keywordAppearsIn(keyword, text)
+    ) {
+      score += 1;
+    }
+  }
+  return score;
+}
+
+export function selectJobTarget(input: ResumeGenerationRequest): JobTargetFacts {
+  const analysis = input.analysis;
+  return {
+    company: statedFact(analysis?.companyName ?? ""),
+    jobTitle: statedFact(analysis?.jobTitle ?? ""),
+    seniority: statedFact(analysis?.seniority ?? ""),
+    roleFocus: statedFact(analysis?.summary ?? "").slice(0, 400),
+    responsibilities: (analysis?.responsibilities ?? [])
+      .map(statedFact)
+      .filter(Boolean)
+      .slice(0, SUMMARY_RESPONSIBILITY_LIMIT),
+    requiredSkills: (analysis?.requiredSkills ?? [])
+      .map(statedFact)
+      .filter(Boolean)
+      .slice(0, SUMMARY_SKILL_LIMIT),
+  };
+}
+
+function sameCapability(proposed: string, original: string): boolean {
+  const left = proposed.trim().toLowerCase();
+  const right = original.trim().toLowerCase();
+  if (!left || !right) return false;
+  if (left === right) return true;
+  return (
+    keywordAppearsIn(proposed, original) ||
+    keywordAppearsIn(original, proposed)
+  );
+}
+
+export function groundSkillList(
+  originals: readonly string[],
+  proposed: readonly string[],
+): string[] {
+  const cleanedOriginals = originals
+    .map((skill) => normalizeWhitespace(skill))
+    .filter(Boolean);
+  const used = new Set<number>();
+  const result: string[] = [];
+
+  for (const raw of proposed) {
+    const skill = normalizeWhitespace(raw);
+    if (!skill) continue;
+    let index = -1;
+    let bestScore = -1;
+    cleanedOriginals.forEach((original, itemIndex) => {
+      if (used.has(itemIndex) || !sameCapability(skill, original)) return;
+      const exact =
+        skill.toLowerCase() === original.toLowerCase() ? 1_000 : 0;
+      const score = exact + Math.min(skill.length, original.length);
+      if (score > bestScore) {
+        bestScore = score;
+        index = itemIndex;
+      }
+    });
+    if (index === -1) continue;
+    used.add(index);
+    result.push(skill);
+  }
+
+  cleanedOriginals.forEach((original, index) => {
+    if (!used.has(index)) result.push(original);
+  });
+  return result;
+}
+
+function wordStems(value: string): Set<string> {
+  return new Set(
+    (value.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).map((word) =>
+      word.slice(0, 5),
+    ),
+  );
+}
+
+const GENERIC_STEMS = new Set([
+  "manag",
+  "servi",
+  "skill",
+  "leade",
+  "team",
+  "time",
+  "commu",
+  "impro",
+  "proce",
+  "custo",
+  "probl",
+  "solvi",
+]);
+
+function distinctiveOverlap(left: string, right: string): number {
+  const stems = wordStems(left);
+  let score = 0;
+  for (const stem of wordStems(right)) {
+    if (!stems.has(stem) || GENERIC_STEMS.has(stem)) continue;
+    score += 1;
+  }
+  return score;
+}
+
+export function retargetSkills(
+  skills: readonly string[],
+  target: JobTargetFacts,
+  keywords: readonly string[] = [],
+): string[] {
+  const phrases = [...target.requiredSkills, ...keywords, target.jobTitle]
+    .map(statedFact)
+    .filter((phrase) => phrase.length > 0 && phrase.length <= 40);
+  const ranked = skills
+    .map((skill) => normalizeWhitespace(skill))
+    .filter(Boolean)
+    .map((skill, index) => {
+      let phrase = "";
+      let score = 0;
+      for (const candidate of phrases) {
+        const overlap = distinctiveOverlap(skill, candidate);
+        if (overlap > score) {
+          score = overlap;
+          phrase = candidate;
+        }
+      }
+      const label =
+        score > 0 &&
+        phrase.length <= 40 &&
+        phrase.toLowerCase() !== skill.toLowerCase()
+          ? phrase
+          : skill;
+      return { skill, label, score, index };
+    })
+    .sort(
+      (left, right) => right.score - left.score || left.index - right.index,
+    );
+
+  const used = new Set<string>();
+  const result: string[] = [];
+  for (const item of ranked) {
+    const preferred = used.has(item.label.toLowerCase())
+      ? item.skill
+      : item.label;
+    const key = preferred.toLowerCase();
+    if (used.has(key)) continue;
+    used.add(key);
+    result.push(preferred);
+  }
+  return result;
+}
+
+export function selectSummaryFacts(
+  input: ResumeGenerationRequest,
+): SummaryPromptFacts {
+  const job = selectJobTarget(input);
+  const target = [
+    ...job.requiredSkills,
+    ...(input.analysis?.keywords ?? [])
+      .map(statedFact)
+      .filter(Boolean)
+      .slice(0, SUMMARY_SKILL_LIMIT),
+  ];
+
+  const skills = input.profile.skills
+    .map((skill, index) => ({
+      skill: statedFact(skill),
+      index,
+      score: overlapScore(skill, target),
+    }))
+    .filter((item) => item.skill)
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .slice(0, SUMMARY_SKILL_LIMIT)
+    .map((item) => item.skill);
+
+  const rankedJobs = input.profile.workExperience
+    .map((job, index) => ({
+      job,
+      index,
+      score:
+        overlapScore(job.role, target) +
+        job.bullets.reduce(
+          (total, bullet) => total + overlapScore(bullet, target),
+          0,
+        ),
+    }))
+    .sort((left, right) => {
+      if (right.score !== left.score) return right.score - left.score;
+      if (left.job.current !== right.job.current) return left.job.current ? -1 : 1;
+      return left.index - right.index;
+    });
+  const experience = rankedJobs[0]?.job;
+  const proofBullets = (experience?.bullets ?? [])
+    .map((bullet, index) => ({
+      bullet: statedFact(bullet),
+      index,
+      score: overlapScore(bullet, target),
+    }))
+    .filter((item) => item.bullet)
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .slice(0, SUMMARY_BULLET_LIMIT)
+    .map((item) => item.bullet);
+
+  return {
+    ...job,
+    currentSummary: statedFact(input.profile.summary).slice(0, 600),
+    skills,
+    role: statedFact(experience?.role ?? ""),
+    employer: statedFact(experience?.company ?? ""),
+    proofBullets,
+  };
+}
+
+export function summaryGaps(input: ResumeGenerationRequest): string[] {
+  const requiredSkills = input.analysis?.requiredSkills ?? [];
+  const evidence = [
+    input.profile.summary,
+    ...input.profile.skills,
+    ...input.profile.workExperience.flatMap((job) => [
+      job.role,
+      job.company,
+      ...job.bullets,
+    ]),
+  ].join("\n");
+  return computeAtsKeywordMatch(evidence, requiredSkills).missing;
+}

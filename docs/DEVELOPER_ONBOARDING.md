@@ -59,13 +59,13 @@ npx prisma generate
 npx prisma migrate deploy
 ```
 
-6. Start the app:
+6. Start the app and the local Ollama model:
 
 ```bash
-npm run dev
+npm run host
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. `npm run host` starts Ollama, loads `qwen3:4b` unless `QWEN_MODEL` is set, and then starts the Next.js development server. Install [Ollama](https://ollama.com) first. Use `npm run dev` if you only need the Next.js server.
 
 ## 5) Environment variables
 
@@ -81,7 +81,8 @@ Required:
 
 ## 6) Common commands
 
-- `npm run dev` - start development mode
+- `npm run host` - start Ollama, load the local Qwen model, and start development mode
+- `npm run dev` - start development mode only
 - `npm run lint` - run ESLint
 - `npm run build` - create a production build
 - `npm run start` - start the production build
@@ -141,7 +142,7 @@ cp .env.example .env.local
 npm install
 npx prisma generate
 npx prisma migrate deploy
-npm run dev
+npm run host
 ```
 
 For an automated setup check:

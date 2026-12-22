@@ -78,8 +78,12 @@ The profile is organized into:
 | `AUTH_GOOGLE_SECRET` | Google OAuth client secret                  |
 | `AUTH_GITHUB_ID`     | GitHub OAuth client ID                      |
 | `AUTH_GITHUB_SECRET` | GitHub OAuth client secret                  |
+| `QWEN_API_BASE_URL`  | Local Qwen/Ollama endpoint                  |
+| `QWEN_MODEL`         | Local Qwen model; defaults to `qwen3:4b`    |
 
 Do not commit real secrets. Use `.env.local` for local development.
+
+Start the app and local Ollama model with `npm run host`.
 
 ## Development entry points
 

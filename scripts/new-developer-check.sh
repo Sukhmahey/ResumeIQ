@@ -131,7 +131,7 @@ print_next_steps() {
   echo "2. npx prisma generate"
   echo "3. npx prisma migrate deploy"
   echo "4. npm run lint"
-  echo "5. npm run dev"
+  echo "5. npm run host"
 }
 
 main() {
